@@ -146,77 +146,105 @@ create policy photo_select on storage.objects
 -- ============================================================================
 --  2단계. 정식조치 — 직원 로그인을 Supabase Auth 로 옮깁니다
 -- ============================================================================
+--  (2026-11-25 수정 — 처음 작성본은 실행하지 마세요. 아래 4가지 허점이 있었습니다)
+--    · 회원가입이 열려 있어 외부인도 authenticated 가 될 수 있었음 → 역할(role)로 판정
+--    · 역할을 user_metadata 에 저장 → 본인이 고칠 수 있는 값이라 app_metadata 로 변경
+--    · 공개 목록이 id 를 내려줌 → 단건 조회 함수와 합치면 전체 열람 가능 → id 제거
+--    · 담당자 계정도 삭제·안전보건 열람·비밀번호 조회가 가능 → 권한표대로 구분
+--
 --  목표
 --    · 신고 접수(insert)만 누구나 가능
---    · 신고 목록·상세·수정·삭제는 "로그인한 직원"만 가능
+--    · 시설 신고    : 조회·수정 = 직원 3계정 / 삭제 = 마스터
+--    · 안전보건 신고: 조회·수정·삭제 = 마스터. 담당자는 카톡 링크로 받은 건만 완료 처리
 --    · 공개 화면의 접수현황 목록은 안전한 컬럼만 내려주는 함수로 대체
---      (지금은 "상세 내용은 담당 직원만 열람"이라고 적어두고도 통신 내용에는
---       상황설명과 사진 주소가 전부 들어 있습니다. 화면에서만 가려둔 상태입니다.)
+--      (지금은 화면에서만 가려둔 상태라 통신 내용에는 상황설명과 사진 주소가 다 있습니다)
 --    · 카톡으로 보낸 view.html?id=... 링크는 로그인 없이 계속 열립니다
---      (id 가 추측 불가능한 UUID 라서 링크 자체가 열쇠 역할을 합니다)
+--      (id 가 추측 불가능한 UUID 라 링크가 열쇠 역할. 그래서 공개 목록에 id 를 넣으면 안 됩니다)
 --
---  ⚠ 코드 수정이 함께 필요합니다. SQL 만 먼저 실행하면 관리자 화면이 멈춥니다.
---     안전한 순서:
---       ① 대시보드에서 직원 계정 3개 생성 (아래 2-1)
+--  ⚠ 코드 수정이 함께 필요합니다. 안전한 순서:
+--       ① 2-0 회원가입 끄기, 2-1 계정 3개 생성 + 역할 지정
 --       ② 2-2, 2-3 함수 생성 (여기까지는 기존 화면에 영향 없음)
---       ③ 코드 수정 후 배포 — 로그인을 Auth 로, 목록을 함수 호출로 변경
---       ④ 2-4 실행 — 그때 비로소 anon 의 읽기·수정 권한을 뺍니다
+--       ③ 코드 수정 후 배포 — 로그인은 Auth, 공개 목록·링크 화면은 함수 호출
+--       ④ 2-4, 2-5 실행 — 그때 비로소 외부의 읽기·수정 권한을 뺍니다
+--
+--  남는 한계
+--    · 담당자 계정도 시설 신고의 모든 칸을 API 로 고칠 수는 있습니다(화면에서만 제한)
+--    · 계정을 함께 쓰므로, 로그인한 사람이 그 계정의 비밀번호를 바꿀 수 있습니다
+--      → Authentication 설정의 「Secure password change」를 켜 두세요
+--    · 사진 버킷은 공개입니다. 사진 주소를 아는 사람은 열 수 있습니다
 -- ----------------------------------------------------------------------------
 
--- (2-1) 계정 만들기 — SQL 이 아니라 대시보드에서 합니다.
---   Authentication → Users → Add user → Create new user
---   「Auto Confirm User」를 켜고 아래 3개를 만듭니다. (메일 주소는 형식만 맞으면 됩니다)
+-- (2-0) 회원가입 끄기 — 대시보드에서 합니다. (2026-11-25 확인: 현재 열려 있음)
+--   Authentication → Sign In / Providers → 「Allow new users to sign up」 끄기
+
+-- (2-1) 계정 만들기 — 역시 대시보드에서 합니다.
+--   Authentication → Users → Add user → Create new user (「Auto Confirm User」 켜기)
 --     master@hospital.local    ← 마스터
 --     manager@hospital.local   ← 시설팀장
 --     staff@hospital.local     ← 담당자(공용)
 --   비밀번호는 여기 적지 마세요. 이 파일은 공개 저장소에 올라갑니다.
---   역할 구분은 아래처럼 메타데이터에 넣어두면 화면에서 읽어 쓸 수 있습니다.
---   (Add user 화면의 User Metadata 칸, 또는 생성 후 SQL 로)
---     update auth.users set raw_user_meta_data = jsonb_build_object('role','manager')
---      where email = 'manager@hospital.local';
+--   ⚠ 기존 비밀번호와 마스터 코드는 이미 공개된 값이므로 다시 쓰지 말고 새로 정하세요.
+--
+--   만든 뒤 아래 SQL 로 역할을 지정합니다. (3줄이 나와야 정상)
+/*
+update auth.users
+set    raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+                           || jsonb_build_object('role', split_part(email, '@', 1))
+where  email in ('master@hospital.local','manager@hospital.local','staff@hospital.local')
+returning email, raw_app_meta_data ->> 'role' as 역할;
+*/
 
--- (2-2) 공개 접수현황 목록용 함수 — 상황설명·사진·담당자 이름을 내려주지 않습니다.
+-- (2-2) 로그인한 사람의 역할. 직원 계정이 아니면 빈 문자열('')입니다.
+create or replace function public.app_role()
+returns text
+language sql stable set search_path = ''
+as $$
+  select case
+           when (auth.jwt() -> 'app_metadata' ->> 'role') in ('master','manager','staff')
+           then  auth.jwt() -> 'app_metadata' ->> 'role'
+           else  ''
+         end
+$$;
+
+-- 공개 접수현황 목록 — id·상황설명·사진·담당자 이름을 내려주지 않습니다.
+-- 화면에서는 no 를 목록 안 순번으로만 씁니다. (저장·링크에 쓰지 마세요)
 create or replace function public.report_public_list()
 returns table (
-  id            uuid,
+  no            bigint,
   type          text,
   location      text,
   occurred_at   timestamptz,
   status        text,
   has_assignee  boolean,
-  completed_at  timestamptz,
+  completed_at  date,
   created_at    timestamptz
 )
-language sql
-security definer
-set search_path = public
-stable
+language sql stable security definer set search_path = ''
 as $$
-  select r.id,
-         r.type::text,
-         r.location::text,
-         r.occurred_at::timestamptz,
-         r.status::text,
-         (r.assignee is not null and btrim(r.assignee::text) <> ''),
-         r.completed_at::timestamptz,
-         r.created_at::timestamptz
+  select row_number() over (order by r.occurred_at desc, r.id),
+         r.type,
+         r.location,
+         r.occurred_at,
+         r.status,
+         (r.assignee is not null and btrim(r.assignee) <> ''),
+         r.completed_at,
+         r.created_at
   from   public.reports r
-  order  by r.occurred_at desc
+  order  by 1
 $$;
 
 revoke all     on function public.report_public_list() from public;
 grant  execute on function public.report_public_list() to anon, authenticated;
 
--- (2-3) 카톡 링크(view.html?id=...)용 단건 조회 함수.
---   목록 조회는 막히고, 링크를 아는 사람만 그 한 건을 볼 수 있습니다.
+-- (2-3) 카톡 링크(view.html?id=...)용 단건 조회. 링크를 아는 사람만 그 한 건을 봅니다.
 create or replace function public.report_by_id(p_id uuid)
 returns setof public.reports
-language sql security definer set search_path = public stable
+language sql stable security definer set search_path = ''
 as $$ select * from public.reports where id = p_id $$;
 
 create or replace function public.safety_report_by_id(p_id uuid)
 returns setof public.safety_reports
-language sql security definer set search_path = public stable
+language sql stable security definer set search_path = ''
 as $$ select * from public.safety_reports where id = p_id $$;
 
 revoke all     on function public.report_by_id(uuid)        from public;
@@ -224,9 +252,43 @@ revoke all     on function public.safety_report_by_id(uuid) from public;
 grant  execute on function public.report_by_id(uuid)        to anon, authenticated;
 grant  execute on function public.safety_report_by_id(uuid) to anon, authenticated;
 
--- (2-4) ⚠ 코드 배포가 끝난 뒤에 실행하세요. 여기서 anon 의 읽기·수정이 끊깁니다.
+-- 안전보건 신고 완료·해제 — 목록 열람 권한 없이 링크로 받은 한 건만 처리합니다.
+-- p_done_photo_url 에 사진 주소를 주면 완료, null 이면 완료 해제입니다.
+create or replace function public.safety_report_complete(p_id uuid, p_done_photo_url text, p_completed_at date)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if public.app_role() = '' then
+    raise exception '직원 로그인이 필요합니다';
+  end if;
+  if p_done_photo_url is not null and p_completed_at is null then
+    raise exception '조치일이 필요합니다';
+  end if;
+  update public.safety_reports s
+  set    status = case when p_done_photo_url is not null then '조치완료'
+                       when btrim(coalesce(s.assignee, '')) <> '' then '진행중'
+                       else '접수' end,
+         completed_at   = case when p_done_photo_url is null then null else p_completed_at end,
+         done_photo_url = p_done_photo_url
+  where  s.id = p_id;
+  if not found then
+    raise exception '신고를 찾을 수 없습니다';
+  end if;
+end $$;
+
+-- Supabase 는 새 함수의 실행 권한을 anon 에게도 자동으로 주므로 따로 뺍니다.
+revoke all     on function public.safety_report_complete(uuid, text, date) from public, anon;
+grant  execute on function public.safety_report_complete(uuid, text, date) to authenticated;
+
+-- (2-4) ⚠ 코드 배포가 끝난 뒤에 실행하세요. 여기서 외부의 읽기·수정이 끊깁니다.
 /*
 begin;
+
+alter table public.reports        enable row level security;
+alter table public.safety_reports enable row level security;
+alter table public.suggestions    enable row level security;
+alter table public.app_settings   enable row level security;
 
 do $$
 declare p record;
@@ -241,31 +303,79 @@ begin
   end loop;
 end $$;
 
--- 신고 접수는 누구나
-create policy public_insert on public.reports        for insert to anon, authenticated with check (true);
-create policy public_insert on public.safety_reports for insert to anon, authenticated with check (true);
-create policy public_insert on public.suggestions    for insert to anon, authenticated with check (true);
+-- 신고 접수는 누구나. 단, 처음부터 담당자·완료 상태로 넣는 것은 막습니다.
+create policy public_insert on public.reports for insert to anon, authenticated
+  with check (status = '접수' and assignee is null and completed_at is null and done_photo_url is null);
+create policy public_insert on public.safety_reports for insert to anon, authenticated
+  with check (status = '접수' and assignee is null and completed_at is null and done_photo_url is null);
+create policy public_insert on public.suggestions for insert to anon, authenticated with check (true);
 
--- 조회·수정·삭제는 로그인한 직원만
-create policy staff_all on public.reports        for all to authenticated using (true) with check (true);
-create policy staff_all on public.safety_reports for all to authenticated using (true) with check (true);
-create policy staff_all on public.suggestions    for all to authenticated using (true) with check (true);
+-- 시설 신고: 조회·수정은 직원, 삭제는 마스터
+create policy staff_select  on public.reports for select to authenticated
+  using ((select public.app_role()) <> '');
+create policy staff_update  on public.reports for update to authenticated
+  using ((select public.app_role()) <> '') with check ((select public.app_role()) <> '');
+create policy master_delete on public.reports for delete to authenticated
+  using ((select public.app_role()) = 'master');
 
--- app_settings 는 더 이상 비밀번호 저장소가 아닙니다. 직원만 접근.
-create policy staff_all on public.app_settings   for all to authenticated using (true) with check (true);
+-- 안전보건 신고: 마스터만 (담당자 완료 처리는 safety_report_complete 함수로)
+create policy master_select on public.safety_reports for select to authenticated
+  using ((select public.app_role()) = 'master');
+create policy master_update on public.safety_reports for update to authenticated
+  using ((select public.app_role()) = 'master') with check ((select public.app_role()) = 'master');
+create policy master_delete on public.safety_reports for delete to authenticated
+  using ((select public.app_role()) = 'master');
+
+-- 건의함: 조회는 직원, 삭제는 마스터
+create policy staff_select  on public.suggestions for select to authenticated
+  using ((select public.app_role()) <> '');
+create policy master_delete on public.suggestions for delete to authenticated
+  using ((select public.app_role()) = 'master');
+
+-- app_settings: 정책을 만들지 않음 = 아무도 API 로 읽거나 쓸 수 없음.
+-- 로그인이 잘 되는 것을 확인한 뒤 공개됐던 비밀번호 값을 지우세요:
+--   delete from public.app_settings where key in ('pw_manager','pw_staff');
 
 commit;
 */
 
 -- (2-5) 사진 저장소도 같이 조입니다. 역시 코드 배포 뒤에.
---   버킷을 비공개로 바꾸면 사진 주소를 아는 사람도 열 수 없게 되지만,
---   그러면 카톡 링크 화면의 사진이 안 보입니다(서명 주소 발급 로직이 필요).
---   지금 단계에서는 버킷은 공개로 두고, 업로드만 직원으로 제한하는 선택도 가능합니다.
+--   버킷이 공개라 사진 주소로 여는 데는 조회 정책이 필요 없습니다. 조회 정책을 남겨두면
+--   오히려 누구나 전체 사진 목록을 뽑을 수 있으므로 조회·삭제는 마스터만 남깁니다.
+--   ⚠ 0-3 결과에 버킷 이름 없는 using(true) 정책이 있으면 1단계 설명대로 직접 지우세요.
 /*
-drop policy if exists photo_insert on storage.objects;
-create policy photo_insert on storage.objects
-  for insert to anon, authenticated
+begin;
+
+do $$
+declare p record;
+begin
+  for p in
+    select policyname
+    from   pg_policies
+    where  schemaname = 'storage' and tablename = 'objects'
+      and  (coalesce(qual,'') like '%report-photos%' or coalesce(with_check,'') like '%report-photos%')
+  loop
+    execute format('drop policy %I on storage.objects', p.policyname);
+  end loop;
+end $$;
+
+create policy photo_insert on storage.objects for insert to anon, authenticated
   with check (bucket_id = 'report-photos');
+create policy photo_master_select on storage.objects for select to authenticated
+  using (bucket_id = 'report-photos' and (select public.app_role()) = 'master');
+create policy photo_master_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'report-photos' and (select public.app_role()) = 'master');
+
+commit;
+*/
+
+-- (2-6) 확인 — 2-4, 2-5 뒤에 실행. 정책이 위 내용과 같은지 봅니다.
+--   (조건이 그냥 true 인 것은 suggestions 의 public_insert 하나뿐이어야 정상입니다)
+/*
+select schemaname, tablename, policyname, cmd, roles, qual, with_check
+from   pg_policies
+where  schemaname = 'public' or (schemaname = 'storage' and tablename = 'objects')
+order  by 1, 2, 4;
 */
 
 
@@ -310,7 +420,8 @@ drop table if exists public.suggestions;
 --  그래서 "읽기 허용"을 남겨두는 순간 누구에게나 허용됩니다.
 --
 --  2단계의 핵심은 DB 가 직접 알아볼 수 있는 로그인(Supabase Auth)으로 바꾸는 것입니다.
---  그러면 정책에 to authenticated 라고 쓸 수 있고, 그때부터 RLS 가 실제로 일을 합니다.
+--  그러면 정책이 로그인한 사람의 역할을 확인할 수 있고, 그때부터 RLS 가 실제로 일을 합니다.
+--  (로그인 여부만 보면 안 됩니다. 회원가입이 열려 있으면 외부인도 로그인할 수 있습니다)
 --
 --  anon 키를 새로 발급받는 것은 대책이 아닙니다. 새 키도 똑같이 웹사이트에 공개됩니다.
 -- ============================================================================
