@@ -5,7 +5,7 @@
   const $ = (sel) => document.querySelector(sel);
   const Store = window.Store;
 
-  const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)" };
+  const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)", safety_staff: "안전보건 담당" };
   const ROLE_KEY = "fs_role";
   // '로그인 상태 유지'를 체크하면 localStorage(브라우저를 닫아도 유지),
   // 아니면 sessionStorage(탭을 닫으면 해제)에 보관합니다.
@@ -121,6 +121,7 @@
     const s = await Store.getSettings();
     if (code && code === s.pw_manager) return "manager";
     if (code && code === s.pw_staff) return "staff";
+    if (code && code === s.pw_safety) return "safety_staff";
     return null;
   }
 

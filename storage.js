@@ -51,7 +51,7 @@
 
     async getSettings() {
       const s = JSON.parse(localStorage.getItem("fs_settings") || "{}");
-      return { pw_manager: s.pw_manager || "2026", pw_staff: s.pw_staff || "1111" };
+      return { pw_manager: s.pw_manager || "2026", pw_staff: s.pw_staff || "1111", pw_safety: s.pw_safety || null };
     },
     async setSetting(key, value) {
       const s = JSON.parse(localStorage.getItem("fs_settings") || "{}");
@@ -204,9 +204,9 @@
         if (error) throw error;
         const s = {};
         data.forEach((row) => { s[row.key] = row.value; });
-        return { pw_manager: s.pw_manager || "2026", pw_staff: s.pw_staff || "1111" };
+        return { pw_manager: s.pw_manager || "2026", pw_staff: s.pw_staff || "1111", pw_safety: s.pw_safety || null };
       } catch {
-        return { pw_manager: "2026", pw_staff: "1111" };
+        return { pw_manager: "2026", pw_staff: "1111", pw_safety: null };
       }
     },
     async setSetting(key, value) {

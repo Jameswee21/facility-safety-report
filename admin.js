@@ -53,7 +53,7 @@
   }
 
   // ---------- 로그인 게이트 (3단계 계정) ----------
-  const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)" };
+  const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)", safety_staff: "안전보건 담당" };
   const ROLE_KEY = "fs_role";
   // '로그인 상태 유지'를 체크하면 localStorage(브라우저를 닫아도 유지),
   // 아니면 sessionStorage(탭을 닫으면 해제)에 보관합니다.
@@ -77,12 +77,15 @@
 
   const isMaster = () => role === "master";
   const canManage = () => role === "master" || role === "manager";
+  // 안전보건 신고 탭을 볼 수 있는 계정 (마스터 · 안전보건 담당)
+  const canViewSafety = () => role === "master" || role === "safety_staff";
 
   async function resolveRole(code) {
     if (code && code === window.APP_CONFIG.masterCode) return "master";
     const s = await Store.getSettings();
     if (code && code === s.pw_manager) return "manager";
     if (code && code === s.pw_staff) return "staff";
+    if (code && code === s.pw_safety) return "safety_staff";
     return null;
   }
 
@@ -114,19 +117,19 @@
     $("#roleBadge").textContent = `👤 ${ROLE_NAMES[role]}`;
     $("#csvBtn").classList.toggle("hidden", !canManage());
     $("#pwBtn").classList.toggle("hidden", !isMaster());
-    // 안전보건 신고 탭은 마스터 계정에만 표시
-    document.querySelector('.page-tab[data-tab="safety"]').classList.toggle("hidden", !isMaster());
+    // 안전보건 신고 탭은 마스터 · 안전보건 담당 계정에만 표시
+    document.querySelector('.page-tab[data-tab="safety"]').classList.toggle("hidden", !canViewSafety());
     // 계정에 맞는 사용 매뉴얼로 연결
-    $("#manualLink").href = role === "staff" ? "manual-staff.html" : "manual-manager.html";
+    $("#manualLink").href = (role === "staff" || role === "safety_staff") ? "manual-staff.html" : "manual-manager.html";
     refreshAlertBtn();
     startClock();
     loadReports();
-    if (isMaster()) loadSafety(true);
+    if (canViewSafety()) loadSafety(true);
     loadSuggestions();
     // 다른 창을 보고 있을 때도 새 신고를 알리기 위해 계속 확인합니다.
     refreshTimer = setInterval(() => {
       loadReports(true);
-      if (isMaster()) loadSafety(true);
+      if (canViewSafety()) loadSafety(true);
     }, 60000);
   }
 
@@ -196,9 +199,8 @@
 
   // 새로 들어온 신고가 있는지 확인
   function checkNew(list, kind) {
-    // 안전보건 신고는 마스터 계정에만 알립니다.
-    // (시설팀장·담당자는 안전보건 탭 자체가 보이지 않으므로 알릴 대상이 아닙니다)
-    if (kind === "safety" && !isMaster()) return;
+    // 안전보건 신고는 안전보건 탭이 보이는 계정(마스터 · 안전보건 담당)에만 알립니다.
+    if (kind === "safety" && !canViewSafety()) return;
     const ids = new Set(list.map((r) => String(r.id)));
     if (knownIds[kind] === null) { knownIds[kind] = ids; return; }
     const fresh = list.filter((r) => !knownIds[kind].has(String(r.id)));
@@ -466,7 +468,7 @@
   );
   $("#refreshBtn").addEventListener("click", () => {
     loadReports();
-    if (isMaster()) loadSafety(true);
+    if (canViewSafety()) loadSafety(true);
     toast("새로고침했습니다.");
   });
 
@@ -857,6 +859,10 @@
     if (v.length < 4) return toast("비밀번호는 4자 이상으로 입력해 주세요.");
     if (v === window.APP_CONFIG.masterCode) return toast("마스터 비밀번호와 같게 설정할 수 없습니다.");
     try {
+      // 계정끼리 비밀번호가 같으면 로그인 시 어느 계정인지 구분할 수 없습니다.
+      const s = await Store.getSettings();
+      const others = ["pw_manager", "pw_staff", "pw_safety"].filter((k) => k !== key);
+      if (others.some((k) => s[k] === v)) return toast("다른 계정과 같은 비밀번호는 쓸 수 없습니다.");
       await Store.setSetting(key, v);
       $(sel).value = "";
       toast(`${label} 비밀번호가 변경되었습니다.`);
@@ -867,6 +873,7 @@
   }
   $("#pwSaveManager").addEventListener("click", () => savePw("pw_manager", "#pwManagerInput", "시설팀장"));
   $("#pwSaveStaff").addEventListener("click", () => savePw("pw_staff", "#pwStaffInput", "담당자(공용)"));
+  $("#pwSaveSafety").addEventListener("click", () => savePw("pw_safety", "#pwSafetyInput", "안전보건 담당"));
 
   // ===============================================
   // 안전보건 신고 (safety_reports) — 조치 흐름은 시설 신고와 동일
@@ -1219,7 +1226,7 @@
       $("#panel-suggestions").classList.toggle("hidden", t.dataset.tab !== "suggestions");
       $("#statsRow").classList.toggle("hidden", t.dataset.tab !== "reports");
       if (t.dataset.tab === "suggestions") loadSuggestions();
-      if (t.dataset.tab === "safety" && isMaster()) loadSafety();
+      if (t.dataset.tab === "safety" && canViewSafety()) loadSafety();
     })
   );
 

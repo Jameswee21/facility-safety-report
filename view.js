@@ -7,7 +7,7 @@
   const $ = (sel) => document.querySelector(sel);
   const Store = window.Store;
 
-  const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)" };
+  const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)", safety_staff: "안전보건 담당" };
   const ROLE_KEY = "fs_role";
   let role = sessionStorage.getItem(ROLE_KEY) || localStorage.getItem(ROLE_KEY);
   if (!ROLE_NAMES[role]) role = null;
@@ -227,6 +227,7 @@
     const s = await Store.getSettings();
     if (code && code === s.pw_manager) return "manager";
     if (code && code === s.pw_staff) return "staff";
+    if (code && code === s.pw_safety) return "safety_staff";
     return null;
   }
 

@@ -154,15 +154,16 @@ create policy photo_select on storage.objects
 --
 --  목표
 --    · 신고 접수(insert)만 누구나 가능
---    · 시설 신고    : 조회·수정 = 직원 3계정 / 삭제 = 마스터
---    · 안전보건 신고: 조회·수정·삭제 = 마스터. 담당자는 카톡 링크로 받은 건만 완료 처리
+--    · 시설 신고    : 조회·수정 = 직원 4계정 / 삭제 = 마스터
+--    · 안전보건 신고: 조회·수정 = 마스터·안전보건 담당 / 삭제 = 마스터.
+--                     다른 담당자는 카톡 링크로 받은 건만 완료 처리
 --    · 공개 화면의 접수현황 목록은 안전한 컬럼만 내려주는 함수로 대체
 --      (지금은 화면에서만 가려둔 상태라 통신 내용에는 상황설명과 사진 주소가 다 있습니다)
 --    · 카톡으로 보낸 view.html?id=... 링크는 로그인 없이 계속 열립니다
 --      (id 가 추측 불가능한 UUID 라 링크가 열쇠 역할. 그래서 공개 목록에 id 를 넣으면 안 됩니다)
 --
 --  ⚠ 코드 수정이 함께 필요합니다. 안전한 순서:
---       ① 2-0 회원가입 끄기, 2-1 계정 3개 생성 + 역할 지정
+--       ① 2-0 회원가입 끄기, 2-1 계정 4개 생성 + 역할 지정
 --       ② 2-2, 2-3 함수 생성 (여기까지는 기존 화면에 영향 없음)
 --       ③ 코드 수정 후 배포 — 로그인은 Auth, 공개 목록·링크 화면은 함수 호출
 --       ④ 2-4, 2-5 실행 — 그때 비로소 외부의 읽기·수정 권한을 뺍니다
@@ -182,15 +183,18 @@ create policy photo_select on storage.objects
 --     master@hospital.local    ← 마스터
 --     manager@hospital.local   ← 시설팀장
 --     staff@hospital.local     ← 담당자(공용)
+--     safety@hospital.local    ← 안전보건 담당 (담당자 권한 + 안전보건 신고 열람·완료 처리)
 --   비밀번호는 여기 적지 마세요. 이 파일은 공개 저장소에 올라갑니다.
 --   ⚠ 기존 비밀번호와 마스터 코드는 이미 공개된 값이므로 다시 쓰지 말고 새로 정하세요.
 --
---   만든 뒤 아래 SQL 로 역할을 지정합니다. (3줄이 나와야 정상)
+--   만든 뒤 아래 SQL 로 역할을 지정합니다. (4줄이 나와야 정상)
 /*
 update auth.users
 set    raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
-                           || jsonb_build_object('role', split_part(email, '@', 1))
-where  email in ('master@hospital.local','manager@hospital.local','staff@hospital.local')
+                           || jsonb_build_object('role', case split_part(email, '@', 1)
+                                                           when 'safety' then 'safety_staff'
+                                                           else split_part(email, '@', 1) end)
+where  email in ('master@hospital.local','manager@hospital.local','staff@hospital.local','safety@hospital.local')
 returning email, raw_app_meta_data ->> 'role' as 역할;
 */
 
@@ -200,7 +204,7 @@ returns text
 language sql stable set search_path = ''
 as $$
   select case
-           when (auth.jwt() -> 'app_metadata' ->> 'role') in ('master','manager','staff')
+           when (auth.jwt() -> 'app_metadata' ->> 'role') in ('master','manager','staff','safety_staff')
            then  auth.jwt() -> 'app_metadata' ->> 'role'
            else  ''
          end
@@ -318,11 +322,13 @@ create policy staff_update  on public.reports for update to authenticated
 create policy master_delete on public.reports for delete to authenticated
   using ((select public.app_role()) = 'master');
 
--- 안전보건 신고: 마스터만 (담당자 완료 처리는 safety_report_complete 함수로)
-create policy master_select on public.safety_reports for select to authenticated
-  using ((select public.app_role()) = 'master');
-create policy master_update on public.safety_reports for update to authenticated
-  using ((select public.app_role()) = 'master') with check ((select public.app_role()) = 'master');
+-- 안전보건 신고: 조회·수정은 마스터·안전보건 담당, 삭제는 마스터
+-- (다른 담당자의 카톡 링크 완료 처리는 safety_report_complete 함수로)
+create policy safety_select on public.safety_reports for select to authenticated
+  using ((select public.app_role()) in ('master','safety_staff'));
+create policy safety_update on public.safety_reports for update to authenticated
+  using ((select public.app_role()) in ('master','safety_staff'))
+  with check ((select public.app_role()) in ('master','safety_staff'));
 create policy master_delete on public.safety_reports for delete to authenticated
   using ((select public.app_role()) = 'master');
 
