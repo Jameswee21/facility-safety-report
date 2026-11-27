@@ -652,7 +652,7 @@
       ${done ? `
         <div class="done-state">
           ✓ 조치완료됨 (${fmtDate(r.completedAt)})
-          <button type="button" id="undoBtn" class="undo-mini">해제</button>
+          ${canManage() ? '<button type="button" id="undoBtn" class="undo-mini">해제</button>' : ""}
         </div>`
         : `
         <div class="done-attach">
@@ -1088,7 +1088,7 @@
       ${done ? `
         <div class="done-state">
           ✓ 조치완료됨 (${fmtDate(r.completedAt)})
-          <button type="button" id="sfUndoBtn" class="undo-mini">해제</button>
+          ${canManage() ? '<button type="button" id="sfUndoBtn" class="undo-mini">해제</button>' : ""}
         </div>`
         : `
         <div class="done-attach">

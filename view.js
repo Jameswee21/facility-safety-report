@@ -10,6 +10,8 @@
   const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)", safety_staff: "안전보건 담당" };
   const ROLE_KEY = "fs_role";
   let role = sessionStorage.getItem(ROLE_KEY) || localStorage.getItem(ROLE_KEY);
+  // 조치완료 해제는 마스터 · 시설팀장만 할 수 있습니다.
+  const canManage = () => role === "master" || role === "manager";
   if (!ROLE_NAMES[role]) role = null;
 
   const params = new URLSearchParams(location.search);
@@ -74,7 +76,7 @@
         <div class="act-card done">
           <div class="done-banner"><span class="mark">✓</span><span>조치완료 처리되었습니다</span></div>
           <p class="act-sub" style="margin:10px 0 0">조치일 ${fmtDate(r.completedAt)}</p>
-          ${role ? '<button type="button" id="undoBtn" class="undo-btn">조치완료 해제</button>' : ""}
+          ${canManage() ? '<button type="button" id="undoBtn" class="undo-btn">조치완료 해제</button>' : ""}
         </div>`;
     } else if (role) {
       actHtml = `

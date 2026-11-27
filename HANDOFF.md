@@ -36,9 +36,9 @@
 | 계정 | 비밀번호 위치 | 권한 |
 |---|---|---|
 | 마스터 | `config.js`의 `masterCode` | 전체 + 신고 수정·삭제 + 비밀번호 관리 + **안전보건 탭** |
-| 시설팀장 | DB `app_settings` 의 `pw_manager` | 담당자 지정·카톡 메시지·엑셀·완료 처리 |
-| 담당자(공용) | DB `app_settings` 의 `pw_staff` | 조회 + 완료 처리만 |
-| 안전보건 담당 | DB `app_settings` 의 `pw_safety` | 담당자(공용) 권한 + **안전보건 탭** 열람·완료 처리·새 신고 알림 (2026-11-27 추가) |
+| 시설팀장 | DB `app_settings` 의 `pw_manager` | 담당자 지정·카톡 메시지·엑셀·완료 처리·**완료 해제** |
+| 담당자(공용) | DB `app_settings` 의 `pw_staff` | 조회 + 완료 처리만 (완료 해제 불가) |
+| 안전보건 담당 | DB `app_settings` 의 `pw_safety` | 담당자(공용) 권한 + **안전보건 탭** 열람·완료 처리·새 신고 알림 (완료 해제 불가, 2026-11-27 추가) |
 
 - 마스터 비밀번호는 `config.js`를 직접 고치고 다시 배포합니다 (2026-11-27 변경)
 - 나머지 셋은 마스터로 로그인 → 대시보드 **🔐 비밀번호 관리**에서 바로 바꿉니다
@@ -154,8 +154,8 @@ HTML의 `<script src="app.js?v=18">` 처럼 붙은 숫자를 올리지 않으면
 현재 버전:
 ```
 config.js v6   storage.js v8   photo.js v1    xlsx.js v1
-app.js v19     style.css v13   admin.js v23   admin.css v12
-safety.js v2   safety.css v3   view.js v5     view.css v3
+app.js v20     style.css v13   admin.js v24   admin.css v12
+safety.js v2   safety.css v3   view.js v6     view.css v3
 start.css v1   manual.css v3
 ```
 
