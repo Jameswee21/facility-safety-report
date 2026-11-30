@@ -388,7 +388,7 @@
         <td class="done-cell">
           ${done
             ? '<span class="done-mark">✓ 완료됨</span>'
-            : '<button type="button" class="do-done-btn" data-act="done">완료 처리</button>'}
+            : '<button type="button" class="do-done-btn" data-act="done">완료 처리하기</button>'}
         </td>
       </tr>`;
     }).join("");
@@ -984,7 +984,7 @@
         <td><span class="status-badge ${statusClass(st)}">${escapeHtml(st)}</span></td>
         <td class="done-cell">
           ${done ? '<span class="done-mark">✓ 완료됨</span>'
-                 : '<button type="button" class="do-done-btn" data-act="sfdone">완료 처리</button>'}
+                 : '<button type="button" class="do-done-btn" data-act="sfdone">완료 처리하기</button>'}
         </td>
       </tr>`;
     }).join("");

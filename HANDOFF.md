@@ -154,7 +154,7 @@ HTML의 `<script src="app.js?v=18">` 처럼 붙은 숫자를 올리지 않으면
 현재 버전:
 ```
 config.js v6   storage.js v8   photo.js v1    xlsx.js v1
-app.js v20     style.css v13   admin.js v24   admin.css v12
+app.js v20     style.css v13   admin.js v25   admin.css v12
 safety.js v2   safety.css v3   view.js v6     view.css v3
 start.css v1   manual.css v3
 ```
