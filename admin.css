@@ -372,6 +372,20 @@ body {
   font-family: inherit;
 }
 
+.done-state-btns { display: flex; gap: 6px; flex-shrink: 0; }
+.done-date-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.done-date-row label { font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.done-date-row input {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 14px;
+  font-family: inherit;
+  background: var(--card);
+  color: var(--text);
+}
+
 .empty { text-align: center; color: var(--muted); padding: 48px 0; font-size: 14px; }
 
 /* ========== 페이지 나누기 ========== */

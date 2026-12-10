@@ -169,6 +169,10 @@
       if ("location" in patch) row.location = patch.location;
       if ("description" in patch) row.description = patch.description;
       if ("contact" in patch) row.contact = patch.contact;
+      // 안전보건 신고 전용 항목 (시설 신고에서는 넘기지 않습니다)
+      if ("witness" in patch) row.witness = patch.witness;
+      if ("risk" in patch) row.risk = patch.risk;
+      if ("suggestion" in patch) row.suggestion = patch.suggestion;
       // 시간대 없는 현지 시각을 UTC로 변환해 저장 (신고 등록과 동일)
       if ("occurredAt" in patch) row.occurred_at = new Date(patch.occurredAt).toISOString();
       const { error } = await this.client.from(this._table(kind)).update(row).eq("id", id);

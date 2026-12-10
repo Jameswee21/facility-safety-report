@@ -84,6 +84,21 @@
     return (assignee && String(assignee).trim()) ? "진행중" : "접수";
   }
 
+  // 오늘 날짜 (toISOString은 UTC라 오전 9시 전에 하루 전 날짜가 나옵니다)
+  function todayStr() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  // 조치일 확인: 문제가 있으면 안내 문구, 없으면 null
+  function completedDateError(date, occurredDate) {
+    if (!date) return "조치일을 입력해 주세요.";
+    if (date > todayStr()) return "조치일은 오늘보다 뒤로 지정할 수 없습니다.";
+    if (occurredDate && date < occurredDate) return "조치일이 발생일보다 빠릅니다. 날짜를 확인해 주세요.";
+    return null;
+  }
+
   let toastTimer = null;
   function toast(msg) {
     const el = $("#toast");
@@ -377,7 +392,8 @@
   }
 
   // 마스터 전용: 신고내용 수정 화면
-  function renderDetailEdit(r) {
+  function renderDetailEdit(r, focusDate) {
+    const done = statusOf(r) === "조치완료";
     $("#detailBody").innerHTML = `
       <div class="edit-form">
         <div class="field">
@@ -400,6 +416,11 @@
           <label class="field-label">상황설명</label>
           <textarea id="editDescription" rows="5">${escapeHtml(r.description || "")}</textarea>
         </div>
+        ${done ? `
+        <div class="field">
+          <label class="field-label" for="editCompletedAt">조치일 (조치완료 날짜)</label>
+          <input type="date" id="editCompletedAt" max="${todayStr()}" value="${escapeHtml(String(r.completedAt || "").slice(0, 10))}">
+        </div>` : ""}
         <div class="btn-row">
           <button type="button" id="editSaveBtn" class="primary-btn">💾 저장</button>
           <button type="button" id="editCancelBtn" class="ghost-btn">취소</button>
@@ -407,6 +428,8 @@
         <p class="kakao-hint">사진은 수정할 수 없습니다.</p>
       </div>
     `;
+
+    if (focusDate && $("#editCompletedAt")) $("#editCompletedAt").focus();
 
     $("#editSaveBtn").addEventListener("click", async () => {
       const type = $("#editType").value;
@@ -416,14 +439,18 @@
       if (!occurredAt) return toast("발생일시를 입력해 주세요.");
       if (!location) return toast("발생위치를 입력해 주세요.");
       if (!description) return toast("상황설명을 입력해 주세요.");
+      const patch = { type, occurredAt, location, description };
+      if (done) {
+        patch.completedAt = $("#editCompletedAt").value;
+        const problem = completedDateError(patch.completedAt, occurredAt.slice(0, 10));
+        if (problem) return toast(problem);
+      }
 
       const btn = $("#editSaveBtn");
       btn.disabled = true;
       btn.textContent = "저장 중...";
       try {
-        await Store.updateReport(r.id, {
-          type, occurredAt, location, description
-        });
+        await Store.updateReport(r.id, patch);
         await renderReports();
         detailEditing = false;
         renderDetail();
@@ -445,7 +472,7 @@
   function renderDetail() {
     const r = reportsCache.find((x) => String(x.id) === String(detailId));
     if (!r) return;
-    if (detailEditing && isMaster()) { renderDetailEdit(r); return; }
+    if (detailEditing && isMaster()) { renderDetailEdit(r, detailEditing === "date"); return; }
     const st = statusOf(r);
     const done = st === "조치완료";
     const assigned = !!(r.assignee && String(r.assignee).trim());
@@ -476,7 +503,10 @@
       const doneBox = done ? `
         <div class="done-state">
           ✓ 조치완료됨 (${fmtDate(r.completedAt)})
-          ${canManage() ? '<button type="button" id="undoBtn" class="undo-mini">해제</button>' : ""}
+          <span class="done-state-btns">
+            ${isMaster() ? '<button type="button" id="doneDateBtn" class="undo-mini">날짜 변경</button>' : ""}
+            ${canManage() ? '<button type="button" id="undoBtn" class="undo-mini">해제</button>' : ""}
+          </span>
         </div>` : `
         <div class="done-attach">
           <label class="photo-drop" id="donePhotoDrop">
@@ -484,6 +514,11 @@
             <span id="donePhotoText">📷 완료 사진 촬영 · 선택</span>
           </label>
           <img id="donePreview" class="photo-preview hidden" alt="완료 사진 미리보기">
+          ${isMaster() ? `
+          <div class="done-date-row">
+            <label for="doneDate">조치완료 날짜</label>
+            <input type="date" id="doneDate" max="${todayStr()}" value="${todayStr()}">
+          </div>` : ""}
           <button type="button" id="doneBtn" class="primary-btn" disabled>조치완료 처리</button>
           <p class="kakao-hint" id="doneNote">완료 사진을 첨부하면 버튼이 활성화됩니다.</p>
         </div>`;
@@ -599,17 +634,24 @@
 
         $("#doneBtn").addEventListener("click", async () => {
           if (!donePhotoData) return toast("완료 사진을 먼저 첨부해 주세요.");
+          // 마스터는 조치완료 날짜를 지정할 수 있고, 그 외 계정은 오늘 날짜로 기록됩니다.
+          let completedAt = todayStr();
+          if ($("#doneDate")) {
+            completedAt = $("#doneDate").value;
+            const problem = completedDateError(completedAt, toLocalInput(r.occurredAt).slice(0, 10));
+            if (problem) return toast(problem);
+          }
           const btn = $("#doneBtn");
           btn.disabled = true;
           btn.textContent = "사진 올리는 중...";
           try {
             await Store.updateReport(r.id, {
               status: "조치완료",
-              completedAt: new Date().toISOString().slice(0, 10),
+              completedAt,
               donePhoto: await Store.uploadPhoto(donePhotoData)
             });
             donePhotoData = null;
-            toast("조치완료 처리되었습니다. (조치일 자동 입력)");
+            toast(`조치완료 처리되었습니다. (조치일 ${fmtDate(completedAt)})`);
             closeDetail();
             renderReports();
           } catch (err) {
@@ -619,6 +661,10 @@
             btn.textContent = "조치완료 처리";
           }
         });
+      }
+
+      if ($("#doneDateBtn")) {
+        $("#doneDateBtn").addEventListener("click", () => { detailEditing = "date"; renderDetail(); });
       }
 
       if ($("#undoBtn")) {

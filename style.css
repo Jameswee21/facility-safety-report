@@ -77,7 +77,7 @@ body {
 .req { color: var(--danger); font-size: 13px; }
 .opt { color: var(--muted); font-weight: 400; font-size: 13px; }
 
-input[type="text"], input[type="tel"], input[type="datetime-local"], textarea, select {
+input[type="text"], input[type="tel"], input[type="datetime-local"], input[type="date"], textarea, select {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line);
@@ -424,6 +424,20 @@ textarea { resize: vertical; }
   padding: 13px 14px;
   font-size: 15px;
   font-weight: 800;
+}
+.done-state-btns { display: flex; gap: 6px; flex-shrink: 0; }
+.done-date-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.done-date-row label { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.done-date-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 16px;
+  font-family: inherit;
+  background: var(--card);
+  color: var(--text);
 }
 .undo-mini {
   background: #fff;

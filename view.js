@@ -47,6 +47,13 @@
     return s === "조치완료" ? "status-done" : s === "진행중" ? "status-progress" : "status-new";
   }
 
+  // 오늘 날짜 (toISOString은 UTC라 오전 9시 전에 하루 전 날짜가 나옵니다)
+  function todayStr() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
   let toastTimer = null;
   function toast(msg) {
     const el = $("#toast");
@@ -187,7 +194,7 @@
       const back = (report.assignee && String(report.assignee).trim()) ? "진행중" : "접수";
       const patch = {
         status: done ? "조치완료" : back,
-        completedAt: done ? new Date().toISOString().slice(0, 10) : null,
+        completedAt: done ? todayStr() : null,
         donePhoto: done ? await Store.uploadPhoto(donePhotoData) : null
       };
       await Store.updateReport(report.id, patch, KIND);
