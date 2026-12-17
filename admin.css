@@ -56,6 +56,19 @@ body {
   letter-spacing: 3px;
   margin-bottom: 12px;
 }
+.login-card select {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  text-align: center;
+  text-align-last: center;
+  margin-bottom: 10px;
+}
+.login-card select:focus,
 .login-card input:focus { outline: 2px solid var(--primary); border-color: transparent; }
 /* 입력값을 ●로 가림 (password 타입을 쓰지 않아 브라우저 유출 경고가 뜨지 않음) */
 .login-card input.masked { -webkit-text-security: disc; }

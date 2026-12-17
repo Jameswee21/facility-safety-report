@@ -7,9 +7,25 @@
 //            photo(dataURL 또는 URL), contact, consent,
 //            reporterDept, assignee, status, completedAt, createdAt }
 //  suggestion: { id, title, content, author, createdAt }
+//
+// 로그인은 Supabase Auth 로 확인하고, 볼 수 있는 자료는 DB 정책(RLS)이 정합니다.
+//  signIn(role, password, remember) / signOut() / currentRole()
 // ===============================================
 (function () {
   const CFG = window.APP_CONFIG || {};
+  const ROLES = ["master", "manager", "staff", "safety_staff"];
+  const ROLE_KEY = "fs_role";   // 데모 모드 전용 (예전 운영 로그인 표시도 이 이름이었습니다)
+
+  // 로그인 실패 이유를 화면 문구로 바꿉니다.
+  window.loginErrorText = (err) => {
+    const c = err && err.code;
+    if (c === "account") return "계정을 선택해 주세요.";
+    if (c === "bad") return "비밀번호가 올바르지 않습니다.";
+    if (c === "rate") return "로그인 시도가 너무 많습니다. 잠시 후 다시 해 주세요.";
+    if (c === "role") return "권한이 지정되지 않은 계정입니다. 관리자에게 문의해 주세요.";
+    return "로그인하지 못했습니다. 네트워크를 확인해 주세요.";
+  };
+  const fail = (code) => Object.assign(new Error(code), { code });
 
   // ---------- 데모 모드 (localStorage) ----------
   const LocalStore = {
@@ -23,7 +39,38 @@
 
     _key(kind) { return kind === "safety" ? "fs_safety" : "fs_reports"; },
 
+    // 데모 모드 로그인: 모든 계정의 비밀번호가 demo1234 입니다.
+    async signIn(role, password, remember) {
+      if (!ROLES.includes(role)) throw fail("account");
+      const s = JSON.parse(localStorage.getItem("fs_settings") || "{}");
+      if (password !== (s["pw_" + role] || "demo1234")) throw fail("bad");
+      await this.signOut();
+      (remember ? localStorage : sessionStorage).setItem(ROLE_KEY, role);
+      return role;
+    },
+    async signOut() {
+      sessionStorage.removeItem(ROLE_KEY);
+      localStorage.removeItem(ROLE_KEY);
+    },
+    async currentRole() {
+      const r = sessionStorage.getItem(ROLE_KEY) || localStorage.getItem(ROLE_KEY);
+      return ROLES.includes(r) ? r : null;
+    },
+    onSignedOut() {},
+    async setPassword(role, password) {
+      const s = JSON.parse(localStorage.getItem("fs_settings") || "{}");
+      s["pw_" + role] = password;
+      localStorage.setItem("fs_settings", JSON.stringify(s));
+    },
+
     async listReports(kind) { return this._get(this._key(kind)); },
+    async listPublicReports() {
+      return this._get("fs_reports").map((r) => ({
+        id: r.id, type: r.type, location: r.location, occurredAt: r.occurredAt, status: r.status,
+        assignee: r.assignee ? "지정" : null, completedAt: r.completedAt, createdAt: r.createdAt
+      }));
+    },
+    async completeByLink(id, patch, kind) { return this.updateReport(id, patch, kind); },
     async getReport(id, kind) {
       return this._get(this._key(kind)).find((x) => String(x.id) === String(id)) || null;
     },
@@ -49,15 +96,6 @@
     // 데모 모드에서는 사진을 그대로(dataURL) 사용합니다.
     async uploadPhoto(dataUrl) { return dataUrl; },
 
-    async getSettings() {
-      const s = JSON.parse(localStorage.getItem("fs_settings") || "{}");
-      return { pw_manager: s.pw_manager || "2026", pw_staff: s.pw_staff || "1111", pw_safety: s.pw_safety || null };
-    },
-    async setSetting(key, value) {
-      const s = JSON.parse(localStorage.getItem("fs_settings") || "{}");
-      s[key] = value;
-      localStorage.setItem("fs_settings", JSON.stringify(s));
-    },
     async deleteReport(id, photoUrl, kind) {
       const k = this._key(kind);
       this._set(k, this._get(k).filter((x) => x.id !== id));
@@ -80,7 +118,80 @@
         s.onerror = () => reject(new Error("Supabase 라이브러리 로드 실패"));
         document.head.appendChild(s);
       });
-      this.client = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+      // 예전 방식의 로그인 표시는 더 이상 쓰지 않으므로 지웁니다.
+      sessionStorage.removeItem(ROLE_KEY);
+      localStorage.removeItem(ROLE_KEY);
+      this.client = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
+        auth: { storageKey: "fs_auth", storage: this._authStorage, detectSessionInUrl: false }
+      });
+      this.client.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_OUT" && !this._leaving && this._onSignedOut) this._onSignedOut();
+      });
+    },
+
+    // ---------- 로그인 ----------
+    // '로그인 상태 유지'를 체크하면 localStorage(브라우저를 닫아도 유지),
+    // 아니면 sessionStorage(탭을 닫으면 해제)에 로그인 정보를 둡니다.
+    _keepIn: null,
+    _leaving: false,
+    _onSignedOut: null,
+    get _authStorage() {
+      const self = this;
+      return {
+        getItem: (k) => sessionStorage.getItem(k) || localStorage.getItem(k),
+        setItem: (k, v) => {
+          const to = self._keepIn || (localStorage.getItem(k) !== null ? localStorage : sessionStorage);
+          (to === localStorage ? sessionStorage : localStorage).removeItem(k);
+          to.setItem(k, v);
+        },
+        removeItem: (k) => { sessionStorage.removeItem(k); localStorage.removeItem(k); }
+      };
+    },
+
+    async signIn(role, password, remember) {
+      const email = (CFG.accounts || {})[role];
+      if (!email) throw fail("account");
+      if (!password) throw fail("bad");
+      this._keepIn = remember ? localStorage : sessionStorage;
+      const { data, error } = await this.client.auth.signInWithPassword({ email, password });
+      if (error) {
+        if (error.status === 429) throw fail("rate");
+        if (error.status === 400) throw fail("bad");
+        console.error(error);
+        throw fail("net");
+      }
+      const got = (data.user.app_metadata || {}).role;
+      if (got !== role) { await this.signOut(); throw fail("role"); }
+      return role;
+    },
+
+    // 여러 사람이 한 계정을 함께 쓰므로 이 기기에서만 로그아웃합니다.
+    async signOut() {
+      this._leaving = true;
+      try { await this.client.auth.signOut({ scope: "local" }); }
+      finally { this._authStorage.removeItem("fs_auth"); this._leaving = false; }
+    },
+
+    async currentRole() {
+      const { data } = await this.client.auth.getSession();
+      const r = data.session && (data.session.user.app_metadata || {}).role;
+      return ROLES.includes(r) ? r : null;
+    },
+
+    // 비밀번호가 바뀌는 등 로그인이 끊겼을 때 부를 함수
+    onSignedOut(fn) { this._onSignedOut = fn; },
+
+    // 로그인이 풀린 채 조회하면 오류가 아니라 '0건'이 오므로 먼저 확인합니다.
+    async _needLogin() {
+      const { data } = await this.client.auth.getSession();
+      if (!data.session) throw new Error("로그인이 필요합니다.");
+    },
+
+    // 계정 비밀번호 변경 (마스터만 — DB 함수에서 다시 확인합니다)
+    async setPassword(role, password) {
+      await this._needLogin();
+      const { error } = await this.client.rpc("staff_set_password", { p_role: role, p_password: password });
+      if (error) throw error;
     },
 
     // 시설 신고 reports / 안전보건 신고 safety_reports
@@ -120,18 +231,47 @@
       return pub.publicUrl;
     },
 
+    // 로그인하지 않은 사람용 처리현황: 상황설명·사진·담당자 이름은 내려오지 않습니다.
+    async listPublicReports() {
+      const { data, error } = await this.client.rpc("report_public_list");
+      if (error) throw error;
+      return data.map((row) => ({
+        id: "no" + row.no,          // 목록 안에서만 쓰는 순번
+        type: row.type,
+        location: row.location,
+        occurredAt: row.occurred_at,
+        status: row.status,
+        assignee: row.has_assignee ? "지정" : null,
+        completedAt: row.completed_at,
+        createdAt: row.created_at
+      }));
+    },
+
     async listReports(kind) {
+      await this._needLogin();
       const { data, error } = await this.client
         .from(this._table(kind)).select("*").order("created_at", { ascending: false });
       if (error) throw error;
       return data.map(this._fromRow);
     },
 
+    // 카톡 링크용: 링크(id)를 아는 사람만 그 한 건을 봅니다.
     async getReport(id, kind) {
       const { data, error } = await this.client
-        .from(this._table(kind)).select("*").eq("id", id).maybeSingle();
+        .rpc(kind === "safety" ? "safety_report_by_id" : "report_by_id", { p_id: id });
       if (error) throw error;
-      return data ? this._fromRow(data) : null;
+      return data.length ? this._fromRow(data[0]) : null;
+    },
+
+    // 카톡 링크에서 조치완료 · 해제. 안전보건 신고는 목록을 볼 수 없는 계정도
+    // 링크로 받은 한 건은 처리할 수 있도록 DB 함수를 씁니다.
+    async completeByLink(id, patch, kind) {
+      if (kind !== "safety") return this.updateReport(id, patch, kind);
+      await this._needLogin();
+      const { error } = await this.client.rpc("safety_report_complete", {
+        p_id: id, p_done_photo_url: patch.donePhoto, p_completed_at: patch.completedAt
+      });
+      if (error) throw error;
     },
 
     async addReport(r, kind) {
@@ -177,8 +317,12 @@
       if ("suggestion" in patch) row.suggestion = patch.suggestion;
       // 시간대 없는 현지 시각을 UTC로 변환해 저장 (신고 등록과 동일)
       if ("occurredAt" in patch) row.occurred_at = new Date(patch.occurredAt).toISOString();
-      const { error } = await this.client.from(this._table(kind)).update(row).eq("id", id);
+      await this._needLogin();
+      const { data, error } = await this.client
+        .from(this._table(kind)).update(row).eq("id", id).select("id");
       if (error) throw error;
+      // 권한이 없으면 오류 없이 0건이 바뀝니다.
+      if (!data.length) throw new Error("저장되지 않았습니다. 권한을 확인해 주세요.");
     },
 
     async listSuggestions() {
@@ -203,25 +347,12 @@
       if (error) throw error;
     },
 
-    async getSettings() {
-      // app_settings 테이블이 아직 없으면 초기 비밀번호로 동작
-      try {
-        const { data, error } = await this.client.from("app_settings").select("key,value");
-        if (error) throw error;
-        const s = {};
-        data.forEach((row) => { s[row.key] = row.value; });
-        return { pw_manager: s.pw_manager || "2026", pw_staff: s.pw_staff || "1111", pw_safety: s.pw_safety || null };
-      } catch {
-        return { pw_manager: "2026", pw_staff: "1111", pw_safety: null };
-      }
-    },
-    async setSetting(key, value) {
-      const { error } = await this.client.from("app_settings").upsert({ key, value });
-      if (error) throw error;
-    },
     async deleteReport(id, photoUrl, kind) {
-      const { error } = await this.client.from(this._table(kind)).delete().eq("id", id);
+      await this._needLogin();
+      const { data, error } = await this.client
+        .from(this._table(kind)).delete().eq("id", id).select("id");
       if (error) throw error;
+      if (!data.length) throw new Error("삭제되지 않았습니다. 권한을 확인해 주세요.");
       // 저장소의 사진 파일도 함께 삭제 (실패해도 무시)
       const path = (photoUrl || "").split("/report-photos/")[1];
       if (path) {

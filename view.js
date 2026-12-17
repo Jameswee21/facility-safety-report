@@ -8,11 +8,10 @@
   const Store = window.Store;
 
   const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)", safety_staff: "안전보건 담당" };
-  const ROLE_KEY = "fs_role";
-  let role = sessionStorage.getItem(ROLE_KEY) || localStorage.getItem(ROLE_KEY);
+  // 화면에 무엇을 보여줄지만 정합니다. 실제 권한은 DB 정책(RLS)이 확인합니다.
+  let role = null;   // 초기화 때 로그인 상태를 확인해 채웁니다.
   // 조치완료 해제는 마스터 · 시설팀장만 할 수 있습니다.
   const canManage = () => role === "master" || role === "manager";
-  if (!ROLE_NAMES[role]) role = null;
 
   const params = new URLSearchParams(location.search);
   const reportId = params.get("id");
@@ -197,7 +196,7 @@
         completedAt: done ? todayStr() : null,
         donePhoto: done ? await Store.uploadPhoto(donePhotoData) : null
       };
-      await Store.updateReport(report.id, patch, KIND);
+      await Store.completeByLink(report.id, patch, KIND);
       Object.assign(report, patch);
       donePhotoData = null;
       render();
@@ -231,34 +230,21 @@
     if (e.target === $("#loginModal")) closeLogin();
   });
 
-  async function resolveRole(code) {
-    if (code && code === window.APP_CONFIG.masterCode) return "master";
-    const s = await Store.getSettings();
-    if (code && code === s.pw_manager) return "manager";
-    if (code && code === s.pw_staff) return "staff";
-    if (code && code === s.pw_safety) return "safety_staff";
-    return null;
-  }
-
   $("#mLoginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const found = await resolveRole($("#mLoginCode").value);
-    if (found) {
-      role = found;
-      if ($("#mRemember").checked) {
-        localStorage.setItem(ROLE_KEY, role);
-        sessionStorage.removeItem(ROLE_KEY);
-      } else {
-        sessionStorage.setItem(ROLE_KEY, role);
-        localStorage.removeItem(ROLE_KEY);
-      }
+    const btn = $("#mLoginForm button[type=submit]");
+    btn.disabled = true;
+    try {
+      role = await Store.signIn($("#mLoginRole").value, $("#mLoginCode").value, $("#mRemember").checked);
       closeLogin();
       render();
       toast(`${ROLE_NAMES[role]} 계정으로 로그인했습니다.`);
-    } else {
+    } catch (err) {
+      $("#mLoginError").textContent = window.loginErrorText(err);
       $("#mLoginError").classList.remove("hidden");
-      $("#mLoginCode").value = "";
-      $("#mLoginCode").focus();
+      if (err.code === "bad") { $("#mLoginCode").value = ""; $("#mLoginCode").focus(); }
+    } finally {
+      btn.disabled = false;
     }
   });
 
@@ -276,6 +262,8 @@
     }
     try {
       await Store.init();
+      Store.onSignedOut(() => location.reload());
+      role = await Store.currentRole();
       report = await Store.getReport(reportId, KIND);
     } catch (err) {
       console.error(err);

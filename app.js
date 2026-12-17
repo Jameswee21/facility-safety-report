@@ -6,27 +6,9 @@
   const Store = window.Store;
 
   const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)", safety_staff: "안전보건 담당" };
-  const ROLE_KEY = "fs_role";
-  // '로그인 상태 유지'를 체크하면 localStorage(브라우저를 닫아도 유지),
-  // 아니면 sessionStorage(탭을 닫으면 해제)에 보관합니다.
-  let role = sessionStorage.getItem(ROLE_KEY) || localStorage.getItem(ROLE_KEY);
-  if (!ROLE_NAMES[role]) role = null;
-  sessionStorage.removeItem("fs_admin"); // 이전 버전 세션 정리
-
-  function saveRole(r, remember) {
-    if (remember) {
-      localStorage.setItem(ROLE_KEY, r);
-      sessionStorage.removeItem(ROLE_KEY);
-    } else {
-      sessionStorage.setItem(ROLE_KEY, r);
-      localStorage.removeItem(ROLE_KEY);
-    }
-  }
-  function clearRole() {
-    sessionStorage.removeItem(ROLE_KEY);
-    localStorage.removeItem(ROLE_KEY);
-  }
-  let adminMode = !!role;
+  // 화면에 무엇을 보여줄지만 정합니다. 실제 권한은 DB 정책(RLS)이 확인합니다.
+  let role = null;   // 초기화 때 로그인 상태를 확인해 채웁니다.
+  let adminMode = false;
   const canManage = () => role === "master" || role === "manager";
   const isMaster = () => role === "master";
 
@@ -129,15 +111,7 @@
     $("#publicNotice").classList.toggle("hidden", adminMode);
     $("#adminStateText").textContent = adminMode ? `🔑 ${ROLE_NAMES[role]} 계정` : "";
     $("#adminBtn").textContent = adminMode ? "관리자 ✓" : "관리자";
-  }
-
-  async function resolveRole(code) {
-    if (code && code === window.APP_CONFIG.masterCode) return "master";
-    const s = await Store.getSettings();
-    if (code && code === s.pw_manager) return "manager";
-    if (code && code === s.pw_staff) return "staff";
-    if (code && code === s.pw_safety) return "safety_staff";
-    return null;
+    $("#listSearch").placeholder = adminMode ? "🔍 발생위치·내용 검색" : "🔍 발생위치 검색";
   }
 
   // 로그인 창 열기 / 닫기
@@ -160,26 +134,29 @@
 
   $("#mLoginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const found = await resolveRole($("#mLoginCode").value);
-    if (found) {
-      role = found;
+    const btn = $("#mLoginForm button[type=submit]");
+    btn.disabled = true;
+    try {
+      role = await Store.signIn($("#mLoginRole").value, $("#mLoginCode").value, $("#mRemember").checked);
       adminMode = true;
-      saveRole(role, $("#mRemember").checked);
       closeLogin();
       refreshAdminUI();
       toast(`${ROLE_NAMES[role]} 계정으로 로그인했습니다.`);
       switchView("list");
-    } else {
+    } catch (err) {
+      $("#mLoginError").textContent = window.loginErrorText(err);
       $("#mLoginError").classList.remove("hidden");
-      $("#mLoginCode").value = "";
-      $("#mLoginCode").focus();
+      if (err.code === "bad") { $("#mLoginCode").value = ""; $("#mLoginCode").focus(); }
+    } finally {
+      btn.disabled = false;
     }
   });
 
-  $("#adminLogoutBtn").addEventListener("click", () => {
+  $("#adminLogoutBtn").addEventListener("click", async () => {
+    try { await Store.signOut(); } catch (err) { console.error(err); }
     adminMode = false;
     role = null;
-    clearRole();
+    reportsCache = [];
     refreshAdminUI();
     renderReports();
     toast("로그아웃했습니다.");
@@ -287,8 +264,11 @@
   async function renderReports() {
     const wrap = $("#reportList");
     wrap.innerHTML = '<div class="empty-msg">불러오는 중...</div>';
+    const asStaff = adminMode;
     try {
-      reportsCache = await Store.listReports();
+      const list = asStaff ? await Store.listReports() : await Store.listPublicReports();
+      if (asStaff !== adminMode) return;   // 불러오는 동안 로그인 상태가 바뀐 경우
+      reportsCache = list;
     } catch (err) {
       console.error(err);
       wrap.innerHTML = '<div class="empty-msg">신고내역을 불러오지 못했습니다.</div>';
@@ -533,13 +513,7 @@
       </div>`;
     }
 
-    // 비로그인 사용자에게 보여줄 상황설명 요약 (줄바꿈 제거 후 40자까지)
-    const shortDesc = (() => {
-      const s = String(r.description || "").replace(/\s+/g, " ").trim();
-      return s.length > 40 ? s.slice(0, 40) + "…" : s;
-    })();
-
-    // 비로그인 사용자에게는 사진·담당자·연락처와 상세 설명을 공개하지 않음
+    // 비로그인 사용자에게는 상황설명·사진·담당자를 공개하지 않음 (DB 에서도 내려주지 않습니다)
     $("#detailBody").innerHTML = adminMode ? `
       <table class="detail-table">
         <tr><th>신고유형</th><td>${escapeHtml(r.type)}</td></tr>
@@ -569,12 +543,11 @@
         <tr><th>신고유형</th><td>${escapeHtml(r.type)}</td></tr>
         <tr><th>발생일시</th><td>${fmtDate(r.occurredAt)}</td></tr>
         <tr><th>발생위치</th><td>${escapeHtml(r.location)}</td></tr>
-        <tr><th>상황설명</th><td>${escapeHtml(shortDesc)}</td></tr>
         <tr><th>상태</th><td><span class="status-badge ${statusClass(st)}">${escapeHtml(st)}</span></td></tr>
         <tr><th>조치일</th><td>${r.completedAt ? fmtDate(r.completedAt) : "-"}</td></tr>
       </table>
       <p class="limited-notice">
-        전체 상황설명·사진·담당자 등 상세 내용은 담당 직원(로그인)만 확인할 수 있습니다.
+        상황설명·사진·담당자 등 상세 내용은 담당 직원(로그인)만 확인할 수 있습니다.
       </p>
     `;
     $("#detailModal").classList.remove("hidden");
@@ -759,6 +732,11 @@
     }
     try {
       await Store.init();
+      Store.onSignedOut(() => location.reload());
+      role = await Store.currentRole();
+      adminMode = !!role;
+      refreshAdminUI();
+      if (adminMode && !$("#view-list").classList.contains("hidden")) renderReports();
     } catch (err) {
       console.error(err);
       toast("데이터 저장소 연결에 실패했습니다.");

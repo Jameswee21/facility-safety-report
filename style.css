@@ -464,6 +464,19 @@ textarea { resize: vertical; }
 
 /* 관리자 로그인 창 */
 .login-hint { font-size: 14px; color: var(--muted); margin-bottom: 12px; line-height: 1.55; }
+#mLoginRole {
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font-family: inherit;
+  font-size: 16px;
+  text-align: center;
+  text-align-last: center;
+  margin-bottom: 10px;
+}
 #mLoginCode {
   text-align: center;
   letter-spacing: 6px;

@@ -54,58 +54,34 @@
 
   // ---------- 로그인 게이트 (3단계 계정) ----------
   const ROLE_NAMES = { master: "마스터", manager: "시설팀장", staff: "담당자(공용)", safety_staff: "안전보건 담당" };
-  const ROLE_KEY = "fs_role";
-  // '로그인 상태 유지'를 체크하면 localStorage(브라우저를 닫아도 유지),
-  // 아니면 sessionStorage(탭을 닫으면 해제)에 보관합니다.
-  let role = sessionStorage.getItem(ROLE_KEY) || localStorage.getItem(ROLE_KEY);
-  if (!ROLE_NAMES[role]) role = null;
-  sessionStorage.removeItem("fs_admin"); // 이전 버전 세션 정리
-
-  function saveRole(r, remember) {
-    if (remember) {
-      localStorage.setItem(ROLE_KEY, r);
-      sessionStorage.removeItem(ROLE_KEY);
-    } else {
-      sessionStorage.setItem(ROLE_KEY, r);
-      localStorage.removeItem(ROLE_KEY);
-    }
-  }
-  function clearRole() {
-    sessionStorage.removeItem(ROLE_KEY);
-    localStorage.removeItem(ROLE_KEY);
-  }
+  // 화면에 무엇을 보여줄지만 정합니다. 실제 권한은 DB 정책(RLS)이 확인합니다.
+  let role = null;   // 초기화 때 로그인 상태를 확인해 채웁니다.
 
   const isMaster = () => role === "master";
   const canManage = () => role === "master" || role === "manager";
   // 안전보건 신고 탭을 볼 수 있는 계정 (마스터 · 안전보건 담당)
   const canViewSafety = () => role === "master" || role === "safety_staff";
 
-  async function resolveRole(code) {
-    if (code && code === window.APP_CONFIG.masterCode) return "master";
-    const s = await Store.getSettings();
-    if (code && code === s.pw_manager) return "manager";
-    if (code && code === s.pw_staff) return "staff";
-    if (code && code === s.pw_safety) return "safety_staff";
-    return null;
-  }
-
   $("#loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const found = await resolveRole($("#loginCode").value);
-    if (found) {
-      role = found;
-      saveRole(role, $("#rememberMe").checked);
+    const btn = $("#loginForm button[type=submit]");
+    btn.disabled = true;
+    try {
+      role = await Store.signIn($("#loginRole").value, $("#loginCode").value, $("#rememberMe").checked);
       $("#loginError").classList.add("hidden");
-      enterDashboard();
-    } else {
-      $("#loginError").classList.remove("hidden");
       $("#loginCode").value = "";
-      $("#loginCode").focus();
+      enterDashboard();
+    } catch (err) {
+      $("#loginError").textContent = window.loginErrorText(err);
+      $("#loginError").classList.remove("hidden");
+      if (err.code === "bad") { $("#loginCode").value = ""; $("#loginCode").focus(); }
+    } finally {
+      btn.disabled = false;
     }
   });
 
-  $("#logoutBtn").addEventListener("click", () => {
-    clearRole();
+  $("#logoutBtn").addEventListener("click", async () => {
+    try { await Store.signOut(); } catch (err) { console.error(err); }
     location.reload();
   });
 
@@ -932,26 +908,26 @@
     if (e.target === $("#pwModal")) $("#pwModal").classList.add("hidden");
   });
 
-  async function savePw(key, sel, label) {
+  // 바꾸면 그 계정으로 로그인해 둔 다른 기기는 로그아웃됩니다(최대 1시간 이내).
+  async function savePw(target, sel) {
     const v = $(sel).value.trim();
-    if (v.length < 4) return toast("비밀번호는 4자 이상으로 입력해 주세요.");
-    if (v === window.APP_CONFIG.masterCode) return toast("마스터 비밀번호와 같게 설정할 수 없습니다.");
+    const label = ROLE_NAMES[target];
+    if (v.length < 8) return toast("비밀번호는 8자 이상으로 입력해 주세요.");
+    if (!/[A-Za-z]/.test(v) || !/[0-9]/.test(v)) return toast("영문과 숫자를 함께 넣어 주세요.");
+    if (!confirm(`${label} 계정의 비밀번호를 바꿀까요?\n이 계정을 쓰는 다른 기기는 새 비밀번호로 다시 로그인해야 합니다.`)) return;
     try {
-      // 계정끼리 비밀번호가 같으면 로그인 시 어느 계정인지 구분할 수 없습니다.
-      const s = await Store.getSettings();
-      const others = ["pw_manager", "pw_staff", "pw_safety"].filter((k) => k !== key);
-      if (others.some((k) => s[k] === v)) return toast("다른 계정과 같은 비밀번호는 쓸 수 없습니다.");
-      await Store.setSetting(key, v);
+      await Store.setPassword(target, v);
       $(sel).value = "";
       toast(`${label} 비밀번호가 변경되었습니다.`);
     } catch (err) {
       console.error(err);
-      toast("변경 실패: 운영 DB에 계정 설정(SQL)이 필요합니다. README 참고");
+      toast("비밀번호를 바꾸지 못했습니다. 다시 시도해 주세요.");
     }
   }
-  $("#pwSaveManager").addEventListener("click", () => savePw("pw_manager", "#pwManagerInput", "시설팀장"));
-  $("#pwSaveStaff").addEventListener("click", () => savePw("pw_staff", "#pwStaffInput", "담당자(공용)"));
-  $("#pwSaveSafety").addEventListener("click", () => savePw("pw_safety", "#pwSafetyInput", "안전보건 담당"));
+  $("#pwSaveMaster").addEventListener("click", () => savePw("master", "#pwMasterInput"));
+  $("#pwSaveManager").addEventListener("click", () => savePw("manager", "#pwManagerInput"));
+  $("#pwSaveStaff").addEventListener("click", () => savePw("staff", "#pwStaffInput"));
+  $("#pwSaveSafety").addEventListener("click", () => savePw("safety_staff", "#pwSafetyInput"));
 
   // ===============================================
   // 안전보건 신고 (safety_reports) — 조치 흐름은 시설 신고와 동일
@@ -989,7 +965,7 @@
       safetyCache = await Store.listReports(SF_KIND);
     } catch (err) {
       console.error(err);
-      if (!silent) toast("안전보건 신고를 불러오지 못했습니다. (safety_reports 테이블 SQL 필요)");
+      if (!silent) toast("안전보건 신고를 불러오지 못했습니다.");
       return;
     }
     $("#tabCntSafety").textContent = safetyCache.length ? `(${safetyCache.length})` : "";
@@ -1462,8 +1438,11 @@
     if (!(window.CSS && CSS.supports && CSS.supports("-webkit-text-security", "disc"))) {
       $("#loginCode").type = "password";
     }
-    try { await Store.init(); }
-    catch (err) { console.error(err); toast("데이터 저장소 연결에 실패했습니다."); }
+    try {
+      await Store.init();
+      Store.onSignedOut(() => location.reload());
+      role = await Store.currentRole();
+    } catch (err) { console.error(err); toast("데이터 저장소 연결에 실패했습니다."); }
     if (role) enterDashboard();
   }
   init();
