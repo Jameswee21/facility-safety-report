@@ -61,6 +61,8 @@
   const canManage = () => role === "master" || role === "manager";
   // 안전보건 신고 탭을 볼 수 있는 계정 (마스터 · 안전보건 담당)
   const canViewSafety = () => role === "master" || role === "safety_staff";
+  // 엑셀 다운로드 버튼을 볼 수 있는 계정 (마스터 · 시설팀장 · 안전보건 담당)
+  const canExport = () => canManage() || role === "safety_staff";
 
   $("#loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -91,7 +93,7 @@
     $("#storeModeBadge").textContent =
       Store.mode === "supabase" ? "운영 DB 연결됨" : "데모 모드 (이 기기 데이터)";
     $("#roleBadge").textContent = `👤 ${ROLE_NAMES[role]}`;
-    $("#csvBtn").classList.toggle("hidden", !canManage());
+    $("#csvBtn").classList.toggle("hidden", !canExport());
     $("#pwBtn").classList.toggle("hidden", !isMaster());
     // 안전보건 신고 탭은 마스터 · 안전보건 담당 계정에만 표시
     document.querySelector('.page-tab[data-tab="safety"]').classList.toggle("hidden", !canViewSafety());
@@ -839,7 +841,52 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 
+  // 지금 보고 있는 탭에 맞춰 내려받습니다. (안전보건 신고 탭 → 안전보건, 그 밖 → 시설)
+  const safetyTabActive = () =>
+    canViewSafety() && document.querySelector('.page-tab[data-tab="safety"]').classList.contains("active");
+
+  function downloadXlsx(blob, name, count) {
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name}_${stamp}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`엑셀 파일을 내려받았습니다. (${count}건)`);
+  }
+
+  function exportSafetyXlsx() {
+    // 화면의 필터를 그대로 따르고, 발생일시 오래된 순으로 순번을 붙입니다.
+    const list = sfFiltered()
+      .slice()
+      .sort((a, b) => new Date(a.occurredAt) - new Date(b.occurredAt));
+    if (!list.length) return toast("내려받을 안전보건 신고가 없습니다.");
+
+    const rows = list.map((r, i) => [
+      String(i + 1),
+      r.type || "",
+      r.witness || "",
+      r.risk || "",
+      r.description || "",
+      r.location || "",
+      fmtDateDash(r.occurredAt),
+      fmtDateDash(r.completedAt),
+      r.assignee || "",
+      statusOf(r),
+      r.reporterDept || ""
+    ]);
+    const blob = window.makeReportXlsx(rows, "안전보건 신고 조치 현황", {
+      headers: ["순번", "신고유형", "직접/목격", "위험정도", "내용", "발생위치", "발생일시", "조치일", "담당자", "처리상태", "신고부서"],
+      widths: [6, 20, 11, 16, 50, 22, 12, 12, 14, 11, 18],
+      wrapCol: 4,
+      sheetName: "안전보건 신고 조치현황"
+    });
+    downloadXlsx(blob, "안전보건신고_조치현황", rows.length);
+  }
+
   $("#csvBtn").addEventListener("click", () => {
+    if (safetyTabActive()) return exportSafetyXlsx();
     // 양식과 동일하게 발생일시 오름차순(오래된 순)으로 순번 부여
     const list = applyFilters(reportsCache)
       .slice()
@@ -860,15 +907,7 @@
       r.reporterDept || ""      // 기존 양식의 열 순서를 지키려고 맨 끝에 둡니다
     ]);
 
-    const d = new Date();
-    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    const blob = window.makeReportXlsx(rows, "점검사항 조치 현황");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `점검사항_조치현황_${stamp}.xlsx`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast(`엑셀 파일을 내려받았습니다. (${rows.length}건)`);
+    downloadXlsx(window.makeReportXlsx(rows, "점검사항 조치 현황"), "점검사항_조치현황", rows.length);
   });
 
   // ---------- 안전 건의함 ----------
@@ -1429,6 +1468,9 @@
       $("#statsRow").classList.toggle("hidden", t.dataset.tab !== "reports");
       if (t.dataset.tab === "suggestions") loadSuggestions();
       if (t.dataset.tab === "safety" && canViewSafety()) loadSafety();
+      $("#csvBtn").title = t.dataset.tab === "safety"
+        ? "안전보건 신고 조치현황 엑셀 다운로드"
+        : "시설 신고(점검사항 조치현황) 엑셀 다운로드";
     })
   );
 

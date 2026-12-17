@@ -1,7 +1,8 @@
 // ===============================================
 // 최소 XLSX 생성기 (외부 라이브러리 없음)
 //  - 「점검사항_조치현황」 양식과 동일한 서식의 엑셀 파일을 만듭니다.
-//  - window.makeReportXlsx(rows, title) → Blob
+//  - window.makeReportXlsx(rows, title, opts) → Blob
+//    opts(선택): { headers, widths, wrapCol, sheetName } — 없으면 시설 신고(점검사항 조치현황) 양식
 // ===============================================
 (function () {
 
@@ -107,10 +108,12 @@
     `<Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/>` +
     "</Relationships>";
 
-  const WORKBOOK = XML +
-    `<workbook xmlns="${NS}" xmlns:r="${REL}">` +
-    '<sheets><sheet name="점검사항 조치현황" sheetId="1" r:id="rId1"/></sheets>' +
-    "</workbook>";
+  function workbook(sheetName) {
+    return XML +
+      `<workbook xmlns="${NS}" xmlns:r="${REL}">` +
+      `<sheets><sheet name="${esc(sheetName)}" sheetId="1" r:id="rId1"/></sheets>` +
+      "</workbook>";
+  }
 
   // s=1 제목 / s=2 머리글 / s=3 가운데정렬 본문 / s=4 왼쪽정렬 줄바꿈 본문
   const STYLES = XML +
@@ -141,8 +144,14 @@
     '<cellStyles count="1"><cellStyle name="표준" xfId="0" builtinId="0"/></cellStyles>' +
     "</styleSheet>";
 
-  const COL_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
-  const HEADERS = ["순번", "점검사항", "발생위치", "발생일시", "조치일", "담당부서", "담당자", "비고", "신고부서"];
+  // 시설 신고 기본 양식 (점검사항_조치현황)
+  const DEFAULT_OPTS = {
+    headers: ["순번", "점검사항", "발생위치", "발생일시", "조치일", "담당부서", "담당자", "비고", "신고부서"],
+    widths: [6, 50, 22, 12, 12, 12, 14, 18, 18],
+    wrapCol: 1,                 // 왼쪽정렬 + 줄바꿈할 열 (0부터)
+    sheetName: "점검사항 조치현황"
+  };
+  const colLetter = (i) => String.fromCharCode(65 + i);   // 26열 이하만 씁니다
 
   function cell(ref, style, value) {
     if (value === "" || value === null || value === undefined) {
@@ -152,14 +161,17 @@
   }
 
   /**
-   * rows: [[순번, 점검사항, 발생위치, 발생일시, 조치일, 담당부서, 담당자, 비고, 신고부서], ...]
+   * rows: 머리글 순서대로 값을 담은 배열의 배열
    * title: 제목행 문구
    */
-  function makeReportXlsx(rows, title) {
+  function makeReportXlsx(rows, title, opts) {
+    const o = Object.assign({}, DEFAULT_OPTS, opts || {});
+    const COL_LETTERS = o.headers.map((_, i) => colLetter(i));
+    const LAST = COL_LETTERS[COL_LETTERS.length - 1];
     const lastRow = rows.length + 2;
     const body = [];
 
-    // 1행: 제목 (A1:I1 병합)
+    // 1행: 제목 (맨 끝 열까지 병합)
     body.push(
       '<row r="1" ht="30" customHeight="1">' +
       COL_LETTERS.map((c) => cell(c + "1", 1, c === "A" ? title : "")).join("") +
@@ -169,43 +181,38 @@
     // 2행: 머리글
     body.push(
       '<row r="2" ht="22" customHeight="1">' +
-      COL_LETTERS.map((c, i) => cell(c + "2", 2, HEADERS[i])).join("") +
+      COL_LETTERS.map((c, i) => cell(c + "2", 2, o.headers[i])).join("") +
       "</row>"
     );
 
-    // 3행~: 데이터 (점검사항 열만 왼쪽정렬 + 줄바꿈)
+    // 3행~: 데이터 (내용 열만 왼쪽정렬 + 줄바꿈)
     rows.forEach((r, i) => {
       const n = i + 3;
       body.push(
         `<row r="${n}">` +
-        COL_LETTERS.map((c, j) => cell(c + n, j === 1 ? 4 : 3, r[j])).join("") +
+        COL_LETTERS.map((c, j) => cell(c + n, j === o.wrapCol ? 4 : 3, r[j])).join("") +
         "</row>"
       );
     });
 
     const sheet = XML +
       `<worksheet xmlns="${NS}">` +
-      `<dimension ref="A1:I${lastRow}"/>` +
+      `<dimension ref="A1:${LAST}${lastRow}"/>` +
       '<sheetViews><sheetView tabSelected="1" workbookViewId="0">' +
       '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>' +
       "</sheetView></sheetViews>" +
       '<sheetFormatPr defaultRowHeight="16.5"/>' +
       "<cols>" +
-        '<col min="1" max="1" width="6" customWidth="1"/>' +
-        '<col min="2" max="2" width="50" customWidth="1"/>' +
-        '<col min="3" max="3" width="22" customWidth="1"/>' +
-        '<col min="4" max="6" width="12" customWidth="1"/>' +
-        '<col min="7" max="7" width="14" customWidth="1"/>' +
-        '<col min="8" max="9" width="18" customWidth="1"/>' +
+        o.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") +
       "</cols>" +
       `<sheetData>${body.join("")}</sheetData>` +
-      '<mergeCells count="1"><mergeCell ref="A1:I1"/></mergeCells>' +
+      `<mergeCells count="1"><mergeCell ref="A1:${LAST}1"/></mergeCells>` +
       "</worksheet>";
 
     return zip([
       { name: "[Content_Types].xml", text: CONTENT_TYPES },
       { name: "_rels/.rels", text: RELS },
-      { name: "xl/workbook.xml", text: WORKBOOK },
+      { name: "xl/workbook.xml", text: workbook(o.sheetName) },
       { name: "xl/_rels/workbook.xml.rels", text: WB_RELS },
       { name: "xl/styles.xml", text: STYLES },
       { name: "xl/worksheets/sheet1.xml", text: sheet }
