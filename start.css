@@ -96,6 +96,35 @@ body {
   padding: 4px 11px;
   margin-top: 10px;
 }
+/* 새 기능 안내 (버튼 아래쪽 전체 폭) */
+.pick.facility { flex-wrap: wrap; }
+.pick-new {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: keep-all;
+  letter-spacing: -0.3px;
+  color: var(--primary-dark);
+  background: var(--facility-bg);
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+.pick-new em {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  background: #c2410c;
+  color: #fff;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
 .pick-go { flex: 0 0 auto; font-size: 30px; color: #cbd5e1; font-weight: 300; }
 
 /* 안전보건팀 */
