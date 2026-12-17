@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0e7490">
 <title>신고 처리현황 관리자 대시보드</title>
-<link rel="stylesheet" href="admin.css?v=13">
+<link rel="stylesheet" href="admin.css?v=14">
 </head>
 <body>
 
@@ -81,7 +81,7 @@
           <option value="위생/환경">위생/환경</option>
           <option value="기타">기타</option>
         </select>
-        <input type="search" id="filterSearch" placeholder="위치·설명·담당자 검색">
+        <input type="search" id="filterSearch" placeholder="위치·설명·부서·담당자 검색">
         <span id="autoRefreshInfo" class="auto-info">60초마다 자동 갱신</span>
       </div>
 
@@ -92,6 +92,7 @@
               <th>발생일시</th>
               <th>신고유형</th>
               <th>발생위치</th>
+              <th>신고부서</th>
               <th>점검사항 (상황설명·사진)</th>
               <th>담당자</th>
               <th>조치일</th>
@@ -138,7 +139,7 @@
           <option value="가벼운 부상 가능">가벼운 부상 가능</option>
           <option value="불편한 정도">불편한 정도</option>
         </select>
-        <input type="search" id="sfFilterSearch" placeholder="장소·상황·담당자 검색">
+        <input type="search" id="sfFilterSearch" placeholder="장소·상황·부서·담당자 검색">
       </div>
 
       <div class="table-wrap">
@@ -148,6 +149,7 @@
               <th>발생일시</th>
               <th>사고 형태</th>
               <th>발생장소</th>
+              <th>신고부서</th>
               <th>상황 (설명 · 사진)</th>
               <th>위험도</th>
               <th>담당자</th>
@@ -240,9 +242,10 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="config.js?v=6"></script>
-<script src="storage.js?v=9"></script>
+<script src="storage.js?v=10"></script>
 <script src="photo.js?v=1"></script>
 <script src="xlsx.js?v=1"></script>
-<script src="admin.js?v=26"></script>
+<script src="dept.js?v=1"></script>
+<script src="admin.js?v=27"></script>
 </body>
 </html>

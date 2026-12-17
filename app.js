@@ -326,6 +326,7 @@
       const meta = adminMode
         ? `<span>발생 ${fmtDateTime(r.occurredAt)}</span>
            <span>담당자 ${escapeHtml(r.assignee || "미지정")}</span>
+           ${r.reporterDept ? `<span>신고부서 ${escapeHtml(r.reporterDept)}</span>` : ""}
            <span>조치일 ${r.completedAt ? fmtDate(r.completedAt) : "-"}</span>`
         : `<span>발생 ${fmtDate(r.occurredAt)}</span>
            <span>${done ? `조치 ${fmtDate(r.completedAt)}` : st === "진행중" ? "처리 중" : "접수됨"}</span>`;
@@ -544,6 +545,7 @@
         <tr><th>신고유형</th><td>${escapeHtml(r.type)}</td></tr>
         <tr><th>발생일시</th><td>${fmtDateTime(r.occurredAt)}</td></tr>
         <tr><th>발생위치</th><td>${escapeHtml(r.location)}</td></tr>
+        <tr><th>신고부서</th><td id="detailDept">${isMaster() ? Dept.html(r.reporterDept) : escapeHtml(r.reporterDept || "미지정")}</td></tr>
         <tr><th>상황설명</th><td style="white-space:pre-wrap">${escapeHtml(r.description)}</td></tr>
         <tr><th>담당자</th><td>${escapeHtml(r.assignee || "미지정")}</td></tr>
         <tr><th>조치일</th><td>${r.completedAt ? fmtDate(r.completedAt) : "-"}</td></tr>
@@ -579,6 +581,20 @@
 
     if (adminMode) {
       if (isMaster()) {
+        // 신고부서 지정 (다른 계정은 보기만)
+        Dept.bind($('#detailBody [data-act="dept"]'), r.reporterDept, async (v) => {
+          try {
+            await Store.updateReport(r.id, { reporterDept: v });
+          } catch (err) {
+            console.error(err);
+            toast(Dept.errorText(err));
+            throw err;
+          }
+          r.reporterDept = v;
+          toast(v ? `신고부서를 '${v}'(으)로 저장했습니다.` : "신고부서를 미지정으로 바꿨습니다.");
+          renderList();
+        });
+
         $("#detailEditBtn").addEventListener("click", () => {
           detailEditing = true;
           renderDetail();

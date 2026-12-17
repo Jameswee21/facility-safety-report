@@ -111,6 +111,7 @@
 - 상태·유형 필터, 검색, 페이지 나누기(25/50/100건)
 - **엑셀 다운로드** — 기존 「점검사항 조치현황」 양식과 동일 (시설 신고만)
 - 마스터: 신고내용 수정, 삭제, 비밀번호 관리
+- **신고부서** — 마스터가 목록·상세에서 선택(또는 직접 입력), 다른 계정은 보기만. 부서 목록은 `dept.js`의 `LIST`
 - **새 신고 실시간 알림** — 화면 배너 + 알림음 + 바탕화면 알림 + 탭 제목 건수
   (안전보건 신고 알림은 마스터·안전보건 담당 계정에만 울립니다)
 
@@ -223,6 +224,7 @@ homepage/
 ├── view.html / view.js / view.css         신고 상세 (카톡 링크)
 ├── storage.js        데이터 저장 계층 (Supabase / 데모 모드 자동 전환)
 ├── photo.js          사진 압축 공용 모듈
+├── dept.js           신고부서 목록·선택칸 공용 모듈
 ├── xlsx.js           엑셀 생성기 (외부 라이브러리 없음)
 ├── config.js         ★ 설정 (앱 이름, 마스터 코드, Supabase 주소·키)
 ├── manual-staff.html / manual-manager.html / manual.css   매뉴얼
@@ -257,6 +259,7 @@ Storage 버킷: `report-photos` — 조치 전·후 사진 합쳐 약 300장.
 | `supabase-accounts.sql` | 3단계 계정 (`app_settings`) + 삭제 권한 |
 | `supabase-done-photo.sql` | 조치완료 사진 컬럼 추가 |
 | `supabase-safety.sql` | 안전보건 신고 테이블 |
+| `supabase-reporter-dept.sql` | 신고부서 칸 (`reporter_dept`) 추가 (2026-12-17 실행) |
 
 새로 설치할 때는 `supabase-setup.sql` 하나로 대부분 되지만,
 `safety_reports`는 `supabase-safety.sql`을 따로 실행해야 합니다.

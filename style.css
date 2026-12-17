@@ -361,6 +361,17 @@ textarea { resize: vertical; }
   white-space: nowrap;
 }
 .detail-table td { padding: 8px 0; vertical-align: top; word-break: break-all; }
+/* 신고부서 선택칸 (마스터) */
+.dept-select, .dept-etc {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 16px;
+  font-family: inherit;
+  background: var(--card);
+  color: var(--text);
+}
 .detail-photo { width: 100%; border-radius: 12px; border: 1px solid var(--line); margin-top: 6px; }
 
 .admin-panel {

@@ -132,7 +132,7 @@
           <span class="status-badge ${statusClass(st)}">${escapeHtml(st)}</span>
         </div>
         <div class="view-loc">${escapeHtml(r.location)}</div>
-        <div class="view-when">발생일시 ${fmtDateTime(r.occurredAt)}</div>
+        <div class="view-when">발생일시 ${fmtDateTime(r.occurredAt)}${role ? `<br>신고부서 ${escapeHtml(r.reporterDept || "미지정")}` : ""}</div>
 
         <div class="view-desc">${escapeHtml(r.description)}</div>
 

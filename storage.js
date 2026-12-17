@@ -5,7 +5,7 @@
 // 두 저장소는 동일한 API를 제공합니다.
 //  report: { id, type, location, occurredAt, description,
 //            photo(dataURL 또는 URL), contact, consent,
-//            assignee, status, completedAt, createdAt }
+//            reporterDept, assignee, status, completedAt, createdAt }
 //  suggestion: { id, title, content, author, createdAt }
 // ===============================================
 (function () {
@@ -97,6 +97,7 @@
         contact: row.contact,
         consent: row.consent,
         assignee: row.assignee,
+        reporterDept: row.reporter_dept,
         status: row.status,
         completedAt: row.completed_at,
         donePhoto: row.done_photo_url,
@@ -161,6 +162,7 @@
     async updateReport(id, patch, kind) {
       const row = {};
       if ("assignee" in patch) row.assignee = patch.assignee;
+      if ("reporterDept" in patch) row.reporter_dept = patch.reporterDept;
       if ("status" in patch) row.status = patch.status;
       if ("completedAt" in patch) row.completed_at = patch.completedAt;
       if ("donePhoto" in patch) row.done_photo_url = patch.donePhoto;

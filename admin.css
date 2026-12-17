@@ -200,7 +200,7 @@ body {
   border-radius: 14px;
   overflow-x: auto;
 }
-.report-table { width: 100%; border-collapse: collapse; min-width: 980px; }
+.report-table { width: 100%; border-collapse: collapse; min-width: 1120px; }
 .report-table th {
   text-align: left;
   font-size: 12.5px;
@@ -273,6 +273,21 @@ body {
   font-family: inherit;
 }
 .assignee-input:focus { outline: 2px solid var(--primary); border-color: transparent; }
+
+/* 신고부서 선택칸 */
+.dept-select, .dept-etc {
+  width: 138px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  background: #fff;
+  color: var(--text);
+}
+.dept-select:focus, .dept-etc:focus { outline: 2px solid var(--primary); border-color: transparent; }
+.detail-table .dept-select, .detail-table .dept-etc { width: 220px; font-size: 14px; }
+.cell-dept { min-width: 100px; word-break: keep-all; }
 
 .done-cell { text-align: center; }
 .do-done-btn {

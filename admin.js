@@ -128,9 +128,44 @@
     loadSuggestions();
     // 다른 창을 보고 있을 때도 새 신고를 알리기 위해 계속 확인합니다.
     refreshTimer = setInterval(() => {
+      // 신고부서를 고르거나 적는 중이면 목록을 다시 그리지 않습니다.
+      if (document.activeElement && document.activeElement.closest(".report-table .dept-ctl")) return;
       loadReports(true);
       if (canViewSafety()) loadSafety(true);
     }, 60000);
+  }
+
+  // ---------- 신고부서 (지정은 마스터 전용, 다른 계정은 보기만) ----------
+  async function saveDept(id, dept, kind) {
+    try {
+      await Store.updateReport(id, { reporterDept: dept }, kind);
+    } catch (err) {
+      console.error(err);
+      toast(Dept.errorText(err));
+      throw err;
+    }
+    const safety = kind === SF_KIND;
+    const rec = (safety ? safetyCache : reportsCache).find((x) => String(x.id) === String(id));
+    if (rec) rec.reporterDept = dept;
+    toast(dept ? `신고부서를 '${dept}'(으)로 저장했습니다.` : "신고부서를 미지정으로 바꿨습니다.");
+  }
+  // 목록의 각 줄에 있는 신고부서 선택칸 연결
+  function bindDeptCells(tbody, list, kind) {
+    tbody.querySelectorAll('[data-act="dept"]').forEach((ctl) => {
+      const id = ctl.closest("tr").dataset.id;
+      const rec = list.find((x) => String(x.id) === String(id)) || {};
+      Dept.bind(ctl, rec.reporterDept, (v) => saveDept(id, v, kind));
+    });
+  }
+  // 상세 창의 신고부서 선택칸 연결 (저장하면 뒤쪽 목록도 갱신)
+  function bindDeptDetail(r, kind, redrawTable) {
+    const ctl = $('#detailBody [data-act="dept"]');
+    if (!ctl) return;
+    Dept.bind(ctl, r.reporterDept, async (v) => {
+      await saveDept(r.id, v, kind);
+      r.reporterDept = v;
+      redrawTable();
+    });
   }
 
   // ---------- 시계 ----------
@@ -295,7 +330,7 @@
         if (st && statusOf(r) !== st) return false;
         if (ty && r.type !== ty) return false;
         if (q) {
-          const hay = `${r.location} ${r.description} ${r.assignee || ""}`.toLowerCase();
+          const hay = `${r.location} ${r.description} ${r.assignee || ""} ${r.reporterDept || ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -370,6 +405,7 @@
         <td class="cell-datetime">${fmtDateTime(r.occurredAt)}</td>
         <td><span class="type-badge">${escapeHtml(r.type)}</span></td>
         <td class="cell-loc">${escapeHtml(r.location)}</td>
+        <td class="cell-dept">${isMaster() ? Dept.html(r.reporterDept) : escapeHtml(r.reporterDept || "-")}</td>
         <td>
           <div class="inspect-cell" data-act="detail">
             <img src="${escapeHtml(r.photo)}" alt="신고 사진" loading="lazy">
@@ -397,6 +433,8 @@
     tbody.querySelectorAll('[data-act="detail"]').forEach((el) =>
       el.addEventListener("click", () => openDetail(el.closest("tr").dataset.id))
     );
+
+    bindDeptCells(tbody, list);
 
     tbody.querySelectorAll('[data-act="assignee"]').forEach((input) => {
       const id = input.closest("tr").dataset.id;
@@ -644,6 +682,7 @@
         <tr><th>신고유형</th><td>${escapeHtml(r.type)}</td></tr>
         <tr><th>발생일시</th><td>${fmtDateTime(r.occurredAt)}</td></tr>
         <tr><th>발생위치</th><td>${escapeHtml(r.location)}</td></tr>
+        <tr><th>신고부서</th><td id="detailDept">${isMaster() ? Dept.html(r.reporterDept) : escapeHtml(r.reporterDept || "미지정")}</td></tr>
         <tr><th>상황설명</th><td style="white-space:pre-wrap">${escapeHtml(r.description)}</td></tr>
         <tr><th>담당자</th><td>${assigned ? escapeHtml(r.assignee) : '<span class="need-assign">미지정</span>'}</td></tr>
         <tr><th>조치일</th><td>${r.completedAt ? fmtDate(r.completedAt) : "-"}</td></tr>
@@ -697,6 +736,8 @@
           <button type="button" id="detailDeleteBtn" class="del-btn-wide">🗑 이 신고 삭제</button>
         </div>` : ""}
     `;
+
+    bindDeptDetail(r, undefined, renderTable);
 
     if (canManage()) {
       $("#detailAssignSave").addEventListener("click", async () => {
@@ -977,7 +1018,7 @@
         if (st && statusOf(r) !== st) return false;
         if (rk && r.risk !== rk) return false;
         if (q) {
-          const hay = `${r.location} ${r.description} ${r.assignee || ""} ${r.type}`.toLowerCase();
+          const hay = `${r.location} ${r.description} ${r.assignee || ""} ${r.reporterDept || ""} ${r.type}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -1018,6 +1059,7 @@
         <td><span class="type-badge">${escapeHtml(r.type)}</span>
             <div class="witness">${escapeHtml(r.witness || "")}</div></td>
         <td class="cell-loc">${escapeHtml(r.location)}</td>
+        <td class="cell-dept">${isMaster() ? Dept.html(r.reporterDept) : escapeHtml(r.reporterDept || "-")}</td>
         <td>
           <div class="inspect-cell" data-act="sfdetail">
             ${r.photo ? `<img src="${escapeHtml(r.photo)}" alt="사진" loading="lazy">` : '<span class="no-photo">사진<br>없음</span>'}
@@ -1049,6 +1091,7 @@
         toast("완료 사진을 첨부하면 완료 처리할 수 있습니다.");
       })
     );
+    bindDeptCells(tbody, list, SF_KIND);
     tbody.querySelectorAll('[data-act="sfassignee"]').forEach((input) => {
       const id = input.closest("tr").dataset.id;
       const original = input.value;
@@ -1229,6 +1272,7 @@
         <tr><th>구분</th><td>${escapeHtml(r.witness || "-")}</td></tr>
         <tr><th>발생일시</th><td>${fmtDateTime(r.occurredAt)}</td></tr>
         <tr><th>발생장소</th><td>${escapeHtml(r.location)}</td></tr>
+        <tr><th>신고부서</th><td id="sfDetailDept">${isMaster() ? Dept.html(r.reporterDept) : escapeHtml(r.reporterDept || "미지정")}</td></tr>
         <tr><th>상황</th><td style="white-space:pre-wrap">${escapeHtml(r.description)}</td></tr>
         <tr><th>위험도</th><td>${r.risk ? `<span class="risk-badge ${RISK_CLASS[r.risk] || ""}">${escapeHtml(r.risk)}</span>` : "-"}</td></tr>
         ${r.suggestion ? `<tr><th>개선 의견</th><td style="white-space:pre-wrap">${escapeHtml(r.suggestion)}</td></tr>` : ""}
@@ -1272,6 +1316,8 @@
           <button type="button" id="sfDeleteBtn" class="del-btn-wide">🗑 이 신고 삭제</button>
         </div>` : ""}
     `;
+
+    bindDeptDetail(r, SF_KIND, renderSafetyTable);
 
     if (canManage()) {
       $("#sfAssignSave").addEventListener("click", async () => {
