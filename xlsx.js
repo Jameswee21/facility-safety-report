@@ -141,8 +141,8 @@
     '<cellStyles count="1"><cellStyle name="표준" xfId="0" builtinId="0"/></cellStyles>' +
     "</styleSheet>";
 
-  const COL_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
-  const HEADERS = ["순번", "점검사항", "발생위치", "발생일시", "조치일", "담당부서", "담당자", "비고"];
+  const COL_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
+  const HEADERS = ["순번", "점검사항", "발생위치", "발생일시", "조치일", "담당부서", "담당자", "비고", "신고부서"];
 
   function cell(ref, style, value) {
     if (value === "" || value === null || value === undefined) {
@@ -152,14 +152,14 @@
   }
 
   /**
-   * rows: [[순번, 점검사항, 발생위치, 발생일시, 조치일, 담당부서, 담당자, 비고], ...]
+   * rows: [[순번, 점검사항, 발생위치, 발생일시, 조치일, 담당부서, 담당자, 비고, 신고부서], ...]
    * title: 제목행 문구
    */
   function makeReportXlsx(rows, title) {
     const lastRow = rows.length + 2;
     const body = [];
 
-    // 1행: 제목 (A1:H1 병합)
+    // 1행: 제목 (A1:I1 병합)
     body.push(
       '<row r="1" ht="30" customHeight="1">' +
       COL_LETTERS.map((c) => cell(c + "1", 1, c === "A" ? title : "")).join("") +
@@ -185,7 +185,7 @@
 
     const sheet = XML +
       `<worksheet xmlns="${NS}">` +
-      `<dimension ref="A1:H${lastRow}"/>` +
+      `<dimension ref="A1:I${lastRow}"/>` +
       '<sheetViews><sheetView tabSelected="1" workbookViewId="0">' +
       '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>' +
       "</sheetView></sheetViews>" +
@@ -196,10 +196,10 @@
         '<col min="3" max="3" width="22" customWidth="1"/>' +
         '<col min="4" max="6" width="12" customWidth="1"/>' +
         '<col min="7" max="7" width="14" customWidth="1"/>' +
-        '<col min="8" max="8" width="18" customWidth="1"/>' +
+        '<col min="8" max="9" width="18" customWidth="1"/>' +
       "</cols>" +
       `<sheetData>${body.join("")}</sheetData>` +
-      '<mergeCells count="1"><mergeCell ref="A1:H1"/></mergeCells>' +
+      '<mergeCells count="1"><mergeCell ref="A1:I1"/></mergeCells>' +
       "</worksheet>";
 
     return zip([

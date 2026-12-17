@@ -871,7 +871,7 @@
 
     if (!list.length) return toast("내려받을 신고내역이 없습니다.");
 
-    // [순번, 점검사항, 발생위치, 발생일시, 조치일, 담당부서, 담당자, 비고]
+    // [순번, 점검사항, 발생위치, 발생일시, 조치일, 담당부서, 담당자, 비고, 신고부서]
     const rows = list.map((r, i) => [
       String(i + 1),
       r.description || "",
@@ -880,7 +880,8 @@
       fmtDateDash(r.completedAt),
       "",                       // 담당부서: 시스템에 없는 항목이라 비워둠
       r.assignee || "",
-      statusOf(r)
+      statusOf(r),
+      r.reporterDept || ""      // 기존 양식의 열 순서를 지키려고 맨 끝에 둡니다
     ]);
 
     const d = new Date();

@@ -109,7 +109,7 @@
 - 통계 카드 5개 (클릭 시 해당 목록만 필터)
 - 탭 3개: 시설 신고 / **안전보건 신고(마스터·안전보건 담당)** / 안전 건의함
 - 상태·유형 필터, 검색, 페이지 나누기(25/50/100건)
-- **엑셀 다운로드** — 기존 「점검사항 조치현황」 양식과 동일 (시설 신고만)
+- **엑셀 다운로드** — 기존 「점검사항 조치현황」 양식 + 맨 끝에 신고부서 열 (시설 신고만)
 - 마스터: 신고내용 수정, 삭제, 비밀번호 관리
 - **신고부서** — 마스터가 목록·상세에서 선택(또는 직접 입력), 다른 계정은 보기만. 부서 목록은 `dept.js`의 `LIST`
 - **새 신고 실시간 알림** — 화면 배너 + 알림음 + 바탕화면 알림 + 탭 제목 건수
@@ -154,10 +154,10 @@ HTML의 `<script src="app.js?v=18">` 처럼 붙은 숫자를 올리지 않으면
 
 현재 버전:
 ```
-config.js v6   storage.js v8   photo.js v1    xlsx.js v1
-app.js v20     style.css v13   admin.js v25   admin.css v12
-safety.js v2   safety.css v3   view.js v6     view.css v3
-start.css v1   manual.css v3
+config.js v6   storage.js v10  photo.js v1    xlsx.js v2
+app.js v22     style.css v15   admin.js v28   admin.css v14
+safety.js v2   safety.css v3   view.js v8     view.css v3
+start.css v2   manual.css v3   dept.js v1
 ```
 
 **② 배포 반영에 보통 40초~3분 걸립니다.** 푸시 직후 바로 확인하면 예전 화면이 보입니다.
