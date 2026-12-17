@@ -115,9 +115,9 @@ begin
 
     -- 열람
     select count(*) into n from public.reports;
-    if n <> case when can_rep then n_rep else 0 end then raise exception '[%] 시설 신고 열람 %건', who, n; end if;
+    if n <> (case when can_rep then n_rep else 0 end) then raise exception '[%] 시설 신고 열람 %건', who, n; end if;
     select count(*) into n from public.safety_reports;
-    if n <> case when can_saf then n_saf else 0 end then raise exception '[%] 안전보건 신고 열람 %건', who, n; end if;
+    if n <> (case when can_saf then n_saf else 0 end) then raise exception '[%] 안전보건 신고 열람 %건', who, n; end if;
     select count(*) into n from public.app_settings;
     if n <> 0 then raise exception '[%] 옛 비밀번호가 보임', who; end if;
     select count(*) into n from storage.objects where bucket_id = 'report-photos';
